@@ -1,0 +1,24 @@
+{
+  "name": "anime-site",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "bun run build:common && bun run dev:backend & bun run dev:web & bun run dev:common",
+    "lint": "biome lint --write .",
+    "lint:check": "biome lint .",
+    "typecheck": "bun --filter '*' typecheck",
+    "dev:backend": "bun --filter @anime-site/backend dev",
+    "dev:web": "bun --filter @anime-site/web dev",
+    "dev:common": "bun --filter @anime-site/common dev",
+    "build:backend": "bun --filter @anime-site/backend build",
+    "build:web": "bun --filter @anime-site/web build",
+    "build:common": "bun --filter @anime-site/common build",
+    "test": "bun --filter '*' test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11"
+  }
+}

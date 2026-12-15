@@ -1,0 +1,5 @@
+[fmt]
+insertFinalNewline = false
+
+[fmt.sortImports]
+newlinesBetween = false

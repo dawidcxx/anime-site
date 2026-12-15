@@ -1,0 +1,44 @@
+name: anime-site
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: anime-site
+      POSTGRES_PASSWORD: anime-site
+      POSTGRES_DB: anime-site
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U anime-site -d anime-site"]
+      interval: 2s
+      timeout: 5s
+      retries: 5
+    ports:
+      - "6661:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  adminer:
+    image: adminer:latest
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+      ADMINER_DESIGN: flat
+    ports:
+      - "6664:8080"
+    depends_on:
+      - db
+
+  app:
+    image: anime-site:local
+    profiles:
+      - full
+    environment:
+      DATABASE_URL: postgresql://anime-site:anime-site@db:5432/anime-site
+      PORT: 8080
+      HOST: 0.0.0.0
+    ports:
+      - "6663:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

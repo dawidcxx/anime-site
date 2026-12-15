@@ -1,0 +1,69 @@
+# Fullstack Vite Template
+
+Opinionated template on how to start a Vite + Bun backend project. Optimized for resource efficiency and security.
+
+## Features
+
+- Full-stack with full BE/FE separation
+- Excellent security
+- Sub-100MB production Docker image
+- Small package count
+- Workspaces without third-party tool bloat
+- "Multi Page Single Page" Frontend architecture, save on server resources without compromising on page load time
+- Synchronous runtime config for `VITE_*` variables, no frontend rebuild required
+
+## How to use
+
+### Init
+
+- This is a template repository. Clone it using the "Use this Template" button on GitHub and pull it locally.
+- Rename the repo with the included init script `bun run init.js`.
+- Afterwards, you can delete the script `rm init.js`.
+- (Recommended) Have [nix](https://nixos.org/download/) and [direnv](https://github.com/direnv/direnv) set up.
+
+### Development
+
+- Run background services: `cd docker && docker compose up -d`
+- Install dependencies: `bun install`
+- Run in development mode: `bun run dev`
+
+### Deployment
+
+- On each merge to `main` brach a whole application production image will be published at: `ghcr.io/$username/$repo_name:latest`
+- By default the following env variables take effect:
+  - `PORT` - the http port to bind to, defaults to `8080`
+  - `DATABASE_URL` - a running postgres instance
+  - `CORS_ORIGINS` (optional) - use if your app serves as a API for other webapps
+  - `VITE_*` (optional) - public frontend config injected into the HTML prelude at runtime
+
+## Key commands
+
+- **Set up DB** `cd docker && docker compose up`
+- **Install packages** `bun install`
+- **Run development server** `bun run dev`
+- **Run tests** `bun test`
+- **Format and sort imports** `bun fmt` (requires Bun 1.4.5 or newer)
+- **Lint and apply safe fixes** `bun lint`
+- **Check without changing files** `bun fmt --check` and `bun run lint:check`
+
+## Project Structure
+
+This template uses a monorepo setup with bun workspaces:
+
+- `packages/backend/`: Bun + Hono.js API server with Drizzle ORM, migrations, and example todos feature
+- `packages/common/`: Shared TypeScript utilities, DTOs, and Valibot schemas for API contracts
+- `packages/web/`: Vite SPA with React, TailwindCSS, and SWR for data fetching
+
+## Runtime config
+
+Any `VITE_*` environment variable is available synchronously in the browser through `configService`:
+
+```ts
+import { configService } from "@/lib/config";
+
+const apiUrl = configService.get("VITE_API_URL");
+```
+
+In development, Vite injects the values into `window.__APP_CONFIG__` while serving HTML. In production, the backend injects them once at startup and caches the rendered pages. Changing a `VITE_*` value only requires restarting the backend, not rebuilding the frontend.
+
+Never use a `VITE_` prefix for secrets: every `VITE_*` value is sent to the browser.
