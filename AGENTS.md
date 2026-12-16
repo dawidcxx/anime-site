@@ -16,29 +16,18 @@ The Vite dev server proxies `/api` → `http://localhost:8080`.
 
 If a brand new feature is requested, start by modeling the domain first (see `docs/domain-modeling-playbook.md`), then follow `docs/backend-feature-playbook.md` for wiring it into the backend.
 
-## Multi-page (SPA-per-route) routing
+## Routing and SSR
 
-This project serves multiple SPAs from a single Vite dev server:
+The TanStack Router tree in `packages/web/src/router.tsx` defines `/`, todo detail URLs, and the `/design` sandbox. Direct requests render the matching route into `packages/web/index.html` through `entry-server.tsx`. The browser hydrates it with `entry-client.tsx` and fetches todo data over `/api`.
 
-- `/` → `index.html` (root SPA, todo demo)
-- `/design` → `design.html` (UI sandbox SPA)
-
-Both dev (Vite) and production (backend `serveStaticAssets`) serve the correct page HTML for sub-routes. For example, `/design/components` correctly serves `design.html`, not `index.html`.
-
-Dev-mode routing is handled by the `mpa-subroute-fallback` Vite plugin in `packages/web/vite.config.ts`.
-Production routing is handled by prefix matching in `packages/backend/src/lib/serveStaticAssets.ts`.
-
-When adding new SPAs:
-
-1. Add the URL→HTML mapping to `packages/common/src/consts/pages.ts`
-2. This automatically configures both Vite dev routing and production static asset serving
+Vite runs the renderer in development. In production, the backend serves the client build from `dist/public` and loads the renderer from `dist/ssr`.
 
 ## Frontend runtime config
 
 All `VITE_*` environment variables are serialized into `window.__APP_CONFIG__` at HTML serve time.
 
-- Development: the `runtime-config-prelude` Vite plugin injects the prelude from `loadEnv`.
-- Production: the backend injects the prelude once at startup, caches the rendered HTML, and serves it without per-request templating.
+- Development: the `render-pages` Vite plugin injects the prelude from `loadEnv`.
+- Production: the backend injects the prelude into the template once at startup and renders the shell for each page request.
 - Read values synchronously through `configService` in `packages/web/src/lib/config.ts`.
 - Keys keep their `VITE_` names in the prelude.
 - Never give a secret a `VITE_` prefix; every `VITE_*` value is sent to the browser.

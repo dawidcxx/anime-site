@@ -8,4 +8,5 @@ await Bun.build({
   sourcemap: "external",
 });
 await $`cp -r ./src/shared/migrations/sql ./dist/sql`;
-await $`cp -r ../web/dist ./dist/public`.nothrow();
+await $`cp -r ../web/dist ./dist/public`;
+await $`cp -r ../web/dist-ssr ./dist/ssr`;

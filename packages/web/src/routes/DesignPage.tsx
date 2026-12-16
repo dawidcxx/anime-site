@@ -1,15 +1,13 @@
-import "@/global.css";
-import { type ReactNode, StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { Link, Router, useLocation } from "wouter";
+import { Link, Outlet, useMatch } from "@tanstack/react-router";
+import type { ReactNode } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Input, Textarea } from "@/components/ui/Inputs";
 
 const pages = [
-  { href: "/components", label: "Components" },
-  { href: "/compositions", label: "Compositions" },
+  { to: "/design/components", label: "Components" },
+  { to: "/design/compositions", label: "Compositions" },
 ] as const;
 
 const swatches = [
@@ -19,25 +17,14 @@ const swatches = [
   { label: "Accent", color: "bg-primary" },
 ];
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Router base="/design">
-      <DesignPage />
-    </Router>
-  </StrictMode>,
-);
-
-function DesignPage() {
-  const [location] = useLocation();
-  const activePage = location.startsWith("/compositions")
-    ? "/compositions"
-    : "/components";
+export function DesignPage() {
+  const isDesignIndex = useMatch({ from: "/design/", shouldThrow: false });
 
   return (
     <>
       <header className="border-b border-line">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <a href="/design" className="flex items-center gap-3 font-semibold">
+          <Link to="/design" className="flex items-center gap-3 font-semibold">
             <span
               aria-hidden="true"
               className="grid size-8 place-items-center rounded-lg border border-primary/30 bg-primary/10 text-primary"
@@ -45,10 +32,10 @@ function DesignPage() {
               ◆
             </span>
             anime-site <span className="font-normal text-muted">/ Design</span>
-          </a>
-          <a href="/" className="text-sm text-muted hover:text-foreground">
+          </Link>
+          <Link to="/" className="text-sm text-muted hover:text-foreground">
             Back to app <span aria-hidden="true">↗</span>
-          </a>
+          </Link>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12">
@@ -81,11 +68,15 @@ function DesignPage() {
           aria-label="Design sections"
           className="mt-6 flex gap-2 border-b border-line"
         >
-          {pages.map(({ href, label }) => (
+          {pages.map(({ to, label }) => (
             <Link
-              key={href}
-              href={href}
-              aria-current={activePage === href ? "page" : undefined}
+              key={to}
+              to={to}
+              aria-current={
+                isDesignIndex && to === "/design/components"
+                  ? "page"
+                  : undefined
+              }
               className="rounded-t-md border-b-2 border-transparent px-3 py-3 text-sm font-medium text-muted hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-primary"
             >
               {label}
@@ -93,14 +84,14 @@ function DesignPage() {
           ))}
         </nav>
         <div className="mt-6">
-          {activePage === "/components" ? <Components /> : <Compositions />}
+          <Outlet />
         </div>
       </main>
     </>
   );
 }
 
-function Components() {
+export function Components() {
   return (
     <div className="grid items-start gap-4 md:grid-cols-2">
       <div className="grid gap-4">
@@ -201,7 +192,7 @@ function Components() {
   );
 }
 
-function Compositions() {
+export function Compositions() {
   return (
     <Specimen
       title="Watchlist filters"

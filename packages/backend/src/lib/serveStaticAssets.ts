@@ -5,7 +5,7 @@ import { isAbsolute, relative, resolve } from "node:path";
 import {
   CONFIG_PRELUDE_PLACEHOLDER,
   invariant,
-  pages,
+  isPagePath,
   type RuntimeConfig,
   serializeConfigPrelude,
 } from "@anime-site/common";
@@ -14,109 +14,53 @@ import { createMiddleware } from "hono/factory";
 
 const isProduction = () => process.env["NODE_ENV"] === "production";
 
+export type RenderPage = (
+  request: Request,
+  template: string,
+) => Promise<Response>;
+
 export const serveStaticAssets = (
   absoluteStaticAssetsPath: string,
   runtimeConfig: RuntimeConfig,
+  renderPage: RenderPage,
 ) => {
   invariant(
     isAbsolute(absoluteStaticAssetsPath),
     "serveStaticAssets: absoluteStaticAssetsPath must be an absolute path",
   );
-  const pageEntries = Object.entries(pages);
-  const indexHtmlPath = resolve(absoluteStaticAssetsPath, pages["/"]);
-  const isBuilt = existsSync(indexHtmlPath);
+  const indexHtmlPath = resolve(absoluteStaticAssetsPath, "index.html");
 
-  if (!isBuilt) {
-    const pageRoutes = new Set(
-      pageEntries.map(([route]) => normalizeRoutePath(route)),
-    );
-
-    return createMiddleware(async (ctx, next) => {
-      if (
-        (ctx.req.method === "GET" || ctx.req.method === "HEAD") &&
-        pageRoutes.has(normalizeRoutePath(ctx.req.path))
-      ) {
-        return ctx.text("Missing frontend assets", 404);
-      }
-      return next();
-    });
-  }
-
-  const assetLookupMap = new Map<string, string>();
-
-  for (const [route, htmlFileName] of pageEntries) {
-    const normalizedRoute = normalizeRoutePath(route);
-    const htmlFilePath = resolve(absoluteStaticAssetsPath, htmlFileName);
-
-    assetLookupMap.set(normalizedRoute, htmlFilePath);
-
-    if (normalizedRoute !== "/") {
-      assetLookupMap.set(`${normalizedRoute}/`, htmlFilePath);
-    }
-  }
-
-  collectStaticAssets(absoluteStaticAssetsPath, assetLookupMap);
-
-  const pagePrefixEntries = pageEntries
-    .filter(([route]) => route !== "/")
-    .map(
-      ([route, htmlFileName]) =>
-        [route, resolve(absoluteStaticAssetsPath, htmlFileName)] as const,
-    );
-
-  const pageCache = new Map<string, CachedFile>();
-  for (const [, htmlFileName] of pageEntries) {
-    const htmlFilePath = resolve(absoluteStaticAssetsPath, htmlFileName);
-    const cached = renderHtmlFile(htmlFilePath, runtimeConfig);
-    if (cached) pageCache.set(htmlFilePath, cached);
-  }
+  const template = existsSync(indexHtmlPath)
+    ? readFileSync(indexHtmlPath, "utf8").replace(
+        CONFIG_PRELUDE_PLACEHOLDER,
+        () => serializeConfigPrelude(runtimeConfig),
+      )
+    : null;
+  const assetLookupMap =
+    template === null
+      ? new Map<string, string>()
+      : collectStaticAssets(absoluteStaticAssetsPath);
+  assetLookupMap.delete("/index.html");
 
   return createMiddleware(async (ctx, next) => {
-    if (ctx.req.path.startsWith("/api")) return next();
+    const path = ctx.req.path;
+    if (path === "/api" || path.startsWith("/api/")) return next();
     if (ctx.req.method !== "GET" && ctx.req.method !== "HEAD") return next();
 
-    if (isProduction() && ctx.req.path.endsWith(".map")) {
+    if (isProduction() && path.endsWith(".map")) {
       return ctx.text("Not Found", 404);
     }
 
-    const filePath =
-      assetLookupMap.get(ctx.req.path) ??
-      assetLookupMap.get(normalizeRoutePath(ctx.req.path));
-
+    const filePath = assetLookupMap.get(path);
     if (filePath) {
-      return serveFile(
-        ctx,
-        filePath,
-        absoluteStaticAssetsPath,
-        pageCache.get(filePath),
-      );
+      return serveFile(ctx, filePath, absoluteStaticAssetsPath);
     }
+    if (!isPagePath(path)) return next();
+    if (template === null) return ctx.text("Missing frontend assets", 404);
 
-    for (const [prefix, htmlPath] of pagePrefixEntries) {
-      if (ctx.req.path.startsWith(`${prefix}/`)) {
-        return serveFile(
-          ctx,
-          htmlPath,
-          absoluteStaticAssetsPath,
-          pageCache.get(htmlPath),
-        );
-      }
-    }
-
-    if (
-      ctx.req.path.endsWith(".js") ||
-      ctx.req.path.endsWith(".css") ||
-      ctx.req.path.endsWith(".map")
-    ) {
-      return ctx.text("Not Found", 404);
-    }
-
-    return serveFile(
-      ctx,
-      indexHtmlPath,
-      absoluteStaticAssetsPath,
-      pageCache.get(indexHtmlPath),
-    );
+    const response = await renderPage(ctx.req.raw, template);
+    response.headers.set("Cache-Control", "no-cache");
+    return response;
   });
 };
 
@@ -139,31 +83,13 @@ function collectStaticAssets(
       .replace(/^\/+/, "")}`;
     assetLookupMap.set(requestPath, fullPath);
   }
+  return assetLookupMap;
 }
 
 type CachedFile = {
   content: Uint8Array;
   etag: string;
 };
-
-function renderHtmlFile(
-  filePath: string,
-  runtimeConfig: RuntimeConfig,
-): CachedFile | null {
-  let template: string;
-  try {
-    template = readFileSync(filePath, "utf8");
-  } catch {
-    return null;
-  }
-
-  const html = template.replaceAll(
-    CONFIG_PRELUDE_PLACEHOLDER,
-    serializeConfigPrelude(runtimeConfig),
-  );
-
-  return createCachedFile(new TextEncoder().encode(html));
-}
 
 function createCachedFile(content: Uint8Array): CachedFile {
   return {
@@ -178,13 +104,12 @@ async function serveFile(
   ctx: Context,
   filePath: string,
   root: string,
-  preloaded?: CachedFile,
 ): Promise<Response> {
   if (!isUnderRoot(filePath, root)) {
     return new Response("Not Found", { status: 404 });
   }
 
-  let cached = preloaded ?? fileCache.get(filePath);
+  let cached = fileCache.get(filePath);
   if (!cached) {
     let content: Uint8Array;
     try {
@@ -242,12 +167,6 @@ function getContentType(filePath: string): string {
   const dotIdx = filePath.lastIndexOf(".");
   if (dotIdx === -1) return "application/octet-stream";
   return mimeTypes[filePath.slice(dotIdx)] ?? "application/octet-stream";
-}
-
-function normalizeRoutePath(path: string) {
-  if (path === "/") return path;
-  const normalizedPath = path.replace(/\/+$/, "");
-  return normalizedPath === "" ? "/" : normalizedPath;
 }
 
 function isUnderRoot(filePath: string, root: string): boolean {

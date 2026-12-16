@@ -17,10 +17,10 @@ describe("serveStaticAssets (built dist)", () => {
 
   afterAll(() => dist.dispose());
 
-  it("serves the root SPA with no-cache", async () => {
+  it("renders the root shell with no-cache", async () => {
     const res = await app.request("/");
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("ROOT_INDEX");
+    expect(await res.text()).toContain("SSR /");
     expect(res.headers.get("content-type")).toBe("text/html");
     expect(res.headers.get("cache-control")).toBe("no-cache");
   });
@@ -36,14 +36,16 @@ describe("serveStaticAssets (built dist)", () => {
     expect(await design.text()).toContain('"VITE_EXAMPLE":"example-value"');
   });
 
-  it("serves a page SPA directly and its sub-routes via prefix fallback", async () => {
+  it("passes the original route and query to the renderer", async () => {
     const direct = await app.request("/design");
     expect(direct.status).toBe(200);
-    expect(await direct.text()).toContain("DESIGN_INDEX");
+    expect(await direct.text()).toContain("SSR /design");
 
-    const nested = await app.request("/design/components");
+    const nested = await app.request("/design/components?preview=true");
     expect(nested.status).toBe(200);
-    expect(await nested.text()).toContain("DESIGN_INDEX");
+    expect(await nested.text()).toContain(
+      "SSR /design/components?preview=true",
+    );
   });
 
   it("serves hashed assets as immutable with an ETag", async () => {
@@ -84,18 +86,18 @@ describe("serveStaticAssets (built dist)", () => {
     expect(res.headers.get("cache-control")).toBe("public, max-age=3600");
   });
 
-  it("404s missing asset-like files", async () => {
+  it("passes missing asset-like files through without rendering HTML", async () => {
     const js = await app.request("/assets/missing.js");
-    expect(js.status).toBe(404);
+    expect(await js.text()).toBe("NEXT");
 
     const css = await app.request("/assets/missing.css");
-    expect(css.status).toBe(404);
+    expect(await css.text()).toBe("NEXT");
   });
 
-  it("falls back to the root SPA for unknown non-asset routes", async () => {
+  it("preserves the renderer's not-found status and HTML", async () => {
     const res = await app.request("/totally/unknown");
-    expect(res.status).toBe(200);
-    expect(await res.text()).toContain("ROOT_INDEX");
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("SSR /totally/unknown");
   });
 
   it("passes API requests through to the next handler", async () => {
@@ -149,11 +151,9 @@ type BuiltDist = {
   dispose: () => void;
 };
 
-// Mirrors the layout Vite emits: hashed files under `assets/`, non-hashed public
-// files at the root, and one HTML entry per SPA declared in `pages`.
+// Mirrors the client build: one HTML template, hashed assets, and public files.
 const BUILT_FILES = {
-  "index.html": `<!doctype html><title>root</title><script>${CONFIG_PRELUDE_PLACEHOLDER}</script><body>ROOT_INDEX</body>`,
-  "design.html": `<!doctype html><title>design</title><script>${CONFIG_PRELUDE_PLACEHOLDER}</script><body>DESIGN_INDEX</body>`,
+  "index.html": `<!doctype html><title>anime-site</title><script>${CONFIG_PRELUDE_PLACEHOLDER}</script><body><!--ssr-outlet--></body>`,
   "assets/app-abc12345.js": 'console.log("app");',
   "assets/app-abc12345.js.map": '{"version":3}',
   "favicon.svg": '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
@@ -165,10 +165,23 @@ function buildApp(distPath: string): Hono {
   const app = new Hono();
   app.get(
     "*",
-    serveStaticAssets(distPath, {
-      VITE_EXAMPLE: "example-value",
-      VITE_OTHER: "other-value",
-    }),
+    serveStaticAssets(
+      distPath,
+      {
+        VITE_EXAMPLE: "example-value",
+        VITE_OTHER: "other-value",
+      },
+      async (request, template) => {
+        const { pathname, search } = new URL(request.url);
+        return new Response(
+          template.replace("<!--ssr-outlet-->", `SSR ${pathname}${search}`),
+          {
+            status: pathname === "/totally/unknown" ? 404 : 200,
+            headers: { "Content-Type": "text/html" },
+          },
+        );
+      },
+    ),
   );
   app.get("*", (c) => c.text("NEXT"));
   return app;

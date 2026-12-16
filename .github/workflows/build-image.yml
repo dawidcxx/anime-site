@@ -19,6 +19,7 @@ on:
       - "packages/common/package.json"
       - "packages/web/package.json"
       - ".github/workflows/build-image.yml"
+      - ".dockerignore"
       - "docker/**"
   workflow_dispatch:
 

@@ -1,39 +1,17 @@
-import "@/global.css";
 import { uuidFromString } from "@anime-site/common";
-import { StrictMode, useState } from "react";
-import { createRoot } from "react-dom/client";
-import { Route, Router, Switch, useLocation } from "wouter";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Inputs";
 import { useLoading } from "@/hooks/useLoading";
 import { todosApi } from "@/lib/apis";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <Router>
-      <AppRouter />
-    </Router>
-  </StrictMode>,
-);
-// small change to trigger it
-function AppRouter() {
-  return (
-    <Switch>
-      <Route path="/:id">
-        {(params: { id: string }) => <App selectedTodoId={params.id} />}
-      </Route>
-      <Route path="/">
-        <App selectedTodoId={null} />
-      </Route>
-      <Route>
-        <App selectedTodoId={null} />
-      </Route>
-    </Switch>
-  );
-}
-
-function App({ selectedTodoId }: { selectedTodoId: string | null }) {
+export function TodosPage({
+  selectedTodoId = null,
+}: {
+  selectedTodoId?: string | null;
+}) {
   const {
     data,
     error: fetchError,
@@ -42,7 +20,6 @@ function App({ selectedTodoId }: { selectedTodoId: string | null }) {
   } = useLoading("todos", () => todosApi.list());
   const [title, setTitle] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
-  const [, navigate] = useLocation();
 
   const todos = data?.todos ?? [];
   const error =
@@ -83,11 +60,6 @@ function App({ selectedTodoId }: { selectedTodoId: string | null }) {
     }
   };
 
-  const onSelect = (id: string) => {
-    const nextPath = selectedTodoId === id ? "/" : `/${id}`;
-    navigate(nextPath);
-  };
-
   const selectedTodo =
     selectedTodoId === null
       ? null
@@ -95,7 +67,12 @@ function App({ selectedTodoId }: { selectedTodoId: string | null }) {
 
   return (
     <div className="mx-auto min-h-screen w-full max-w-2xl p-6">
-      <h1 className="mb-6 text-3xl font-bold">Todo Demo</h1>
+      <header className="mb-6 flex items-baseline justify-between gap-4">
+        <h1 className="text-3xl font-bold">Todo Demo</h1>
+        <Link to="/design" className="text-sm text-muted hover:text-foreground">
+          Design system
+        </Link>
+      </header>
 
       <form className="mb-6 flex gap-2" onSubmit={onCreate}>
         <Input
@@ -117,7 +94,7 @@ function App({ selectedTodoId }: { selectedTodoId: string | null }) {
         <Alert className="mb-4">Selected todo: {selectedTodo.content}</Alert>
       )}
 
-      {selectedTodoId && !selectedTodo && (
+      {selectedTodoId && data && !selectedTodo && (
         <Alert variant="warning" className="mb-4">
           Selected todo does not exist.
         </Alert>
@@ -136,10 +113,11 @@ function App({ selectedTodoId }: { selectedTodoId: string | null }) {
                   : "border-line bg-surface"
               }`}
             >
-              <button
+              <Link
+                {...(selectedTodoId === todo.id
+                  ? { to: "/" }
+                  : { to: "/$todoId", params: { todoId: todo.id } })}
                 className="min-w-0 cursor-pointer text-left"
-                onClick={() => onSelect(todo.id)}
-                type="button"
               >
                 <p
                   className={
@@ -153,7 +131,7 @@ function App({ selectedTodoId }: { selectedTodoId: string | null }) {
                 <p className="text-xs text-muted">
                   {new Date(todo.createdAt).toLocaleString()}
                 </p>
-              </button>
+              </Link>
               <Button
                 size="sm"
                 variant="outline"

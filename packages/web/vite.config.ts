@@ -1,7 +1,8 @@
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   CONFIG_PRELUDE_PLACEHOLDER,
-  pages,
+  isPagePath,
   pickViteConfig,
   type RuntimeConfig,
   serializeConfigPrelude,
@@ -13,16 +14,12 @@ import { defineConfig, loadEnv, type Plugin } from "vite";
 const rootDir = import.meta.dirname;
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, rootDir, "VITE_");
 
   return {
-    plugins: [
-      mpaSubrouteFallbackPlugin(),
-      runtimeConfigPreludePlugin(pickViteConfig(env)),
-      react(),
-      tailwindcss(),
-    ],
+    appType: "custom",
+    plugins: [renderPagesPlugin(pickViteConfig(env)), react(), tailwindcss()],
     server: {
       proxy: {
         "/api": "http://localhost:8080",
@@ -33,54 +30,51 @@ export default defineConfig(({ mode }) => {
         "@": resolve(import.meta.dirname, "./src"),
       },
     },
-    build: {
-      rollupOptions: {
-        input: Object.fromEntries(
-          Object.entries(pages).map(([_, file]) => {
-            const name = file.replace(".html", "");
-            return [name, resolve(rootDir, file)];
-          }),
-        ),
-      },
-    },
+    ssr: command === "build" ? { noExternal: true } : undefined,
   };
 });
 
-function mpaSubrouteFallbackPlugin(): Plugin {
+function renderPagesPlugin(runtimeConfig: RuntimeConfig): Plugin {
   return {
-    name: "mpa-subroute-fallback",
+    name: "render-pages",
     configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
-        if (!req.url) return next();
-        const url = new URL(
-          req.url,
-          `http://${req.headers.host ?? "localhost"}`,
-        );
-        if (url.pathname.includes(".")) return next();
-        for (const route of Object.keys(pages)) {
-          if (
-            route !== "/" &&
-            (url.pathname === route || url.pathname.startsWith(`${route}/`))
-          ) {
-            req.url = route + url.search;
-            return next();
-          }
-        }
-        next();
-      });
-    },
-  };
-}
+      // Run after Vite's proxy and asset handlers.
+      return () =>
+        server.middlewares.use(async (req, res, next) => {
+          try {
+            if (!req.url || (req.method !== "GET" && req.method !== "HEAD")) {
+              return next();
+            }
+            const url = new URL(req.url, "http://localhost");
+            if (!isPagePath(url.pathname)) return next();
 
-function runtimeConfigPreludePlugin(runtimeConfig: RuntimeConfig): Plugin {
-  return {
-    name: "runtime-config-prelude",
-    apply: "serve",
-    transformIndexHtml(html) {
-      return html.replace(
-        CONFIG_PRELUDE_PLACEHOLDER,
-        serializeConfigPrelude(runtimeConfig),
-      );
+            const source = await readFile(
+              resolve(rootDir, "index.html"),
+              "utf8",
+            );
+            const template = await server.transformIndexHtml(
+              url.pathname,
+              source.replace(CONFIG_PRELUDE_PLACEHOLDER, () =>
+                serializeConfigPrelude(runtimeConfig),
+              ),
+            );
+            const { renderPage } = await server.ssrLoadModule(
+              "/src/entry-server.tsx",
+            );
+            const response: Response = await renderPage(
+              new Request(url, { method: req.method }),
+              template,
+            );
+            res.writeHead(
+              response.status,
+              Object.fromEntries(response.headers),
+            );
+            res.end(req.method === "HEAD" ? undefined : await response.text());
+          } catch (error) {
+            if (error instanceof Error) server.ssrFixStacktrace(error);
+            next(error);
+          }
+        });
     },
   };
 }

@@ -6,18 +6,18 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc -b",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr",
     "test": "vitest run"
   },
   "dependencies": {
-    "@tailwindcss/vite": "^4.2.2",
     "@anime-site/common": "workspace:*",
+    "@tailwindcss/vite": "^4.2.2",
+    "@tanstack/react-router": "^1.171.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "swr": "^2.4.1",
     "tailwindcss": "^4.2.2",
-    "valibot": "^1.2.0",
-    "wouter": "^3.10.0"
+    "valibot": "^1.2.0"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.0",

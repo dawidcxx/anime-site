@@ -1,5 +1,5 @@
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { HttpStatusCodes, invariant, pickViteConfig } from "@anime-site/common";
 import { serve } from "@hono/node-server";
 import { inject, injectable } from "@needle-di/core";
@@ -11,7 +11,7 @@ import { TodosApi } from "@/features/todos/TodosApi";
 import { honoJsErrorHandler } from "@/lib/honoJsApiErrorHandler";
 import { Logger } from "@/lib/Logger";
 import { requestObservability } from "@/lib/requestObservability";
-import { serveStaticAssets } from "@/lib/serveStaticAssets";
+import { type RenderPage, serveStaticAssets } from "@/lib/serveStaticAssets";
 import { Config } from "./Config";
 import type { OnDeinit } from "./OnDeinit";
 import type { OnInit } from "./OnInit";
@@ -58,10 +58,9 @@ export class HttpServer implements OnDeinit, OnInit {
     app.use("*", requestObservability());
     applySecurityMiddlewares(app, this.config);
 
-    const frontendDistPath = resolve(
-      dirname(fileURLToPath(import.meta.url)),
-      "public",
-    );
+    const distPath = dirname(fileURLToPath(import.meta.url));
+    const frontendDistPath = resolve(distPath, "public");
+    const rendererUrl = pathToFileURL(resolve(distPath, "ssr/entry-server.js"));
     const fallBackErrorHandlerLogger = Logger.for("api.onError");
     api.onError(honoJsErrorHandler(fallBackErrorHandlerLogger));
 
@@ -69,7 +68,16 @@ export class HttpServer implements OnDeinit, OnInit {
     app.route("/api", api);
     app.get(
       "*",
-      serveStaticAssets(frontendDistPath, pickViteConfig(process.env)),
+      serveStaticAssets(
+        frontendDistPath,
+        pickViteConfig(process.env),
+        async (request, template) => {
+          const { renderPage }: { renderPage: RenderPage } = await import(
+            rendererUrl.href
+          );
+          return renderPage(request, template);
+        },
+      ),
     );
 
     logger.info("Registered API routes", {

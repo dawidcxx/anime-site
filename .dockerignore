@@ -1,0 +1,6 @@
+.git
+.direnv
+**/node_modules
+**/dist
+**/dist-ssr
+**/.env*

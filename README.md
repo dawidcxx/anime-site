@@ -9,7 +9,7 @@ Opinionated template on how to start a Vite + Bun backend project. Optimized for
 - Sub-100MB production Docker image
 - Small package count
 - Workspaces without third-party tool bloat
-- "Multi Page Single Page" Frontend architecture, save on server resources without compromising on page load time
+- TanStack Router with server-rendered page shells and client-side API requests
 - Synchronous runtime config for `VITE_*` variables, no frontend rebuild required
 
 ## How to use
@@ -38,7 +38,8 @@ Use the mock issuer only for local development.
 
 ### Deployment
 
-- On each merge to `main` brach a whole application production image will be published at: `ghcr.io/$username/$repo_name:latest`
+- On pushes to `main`, the image workflow publishes the application to `ghcr.io/$username/$repo_name:latest`.
+- Production access is gated by OAuth2 Proxy in front of the app, including `/design`, `/api`, and assets. Keep the app listener private.
 - By default the following env variables take effect:
   - `PORT` - the http port to bind to, defaults to `8080`
   - `DATABASE_URL` - a running postgres instance
@@ -73,6 +74,6 @@ import { configService } from "@/lib/config";
 const apiUrl = configService.get("VITE_API_URL");
 ```
 
-In development, Vite injects the values into `window.__APP_CONFIG__` while serving HTML. In production, the backend injects them once at startup and caches the rendered pages. Changing a `VITE_*` value only requires restarting the backend, not rebuilding the frontend.
+In development, Vite injects the values into `window.__APP_CONFIG__` while serving HTML. In production, the backend injects them into the HTML template once at startup. Changing a `VITE_*` value only requires restarting the backend, not rebuilding the frontend.
 
 Never use a `VITE_` prefix for secrets: every `VITE_*` value is sent to the browser.
