@@ -39,7 +39,12 @@ Use the mock issuer only for local development.
 ### Deployment
 
 - On pushes to `main`, the image workflow publishes the application to `ghcr.io/$username/$repo_name:latest`.
-- Production access is gated by OAuth2 Proxy in front of the app, including `/design`, `/api`, and assets. Keep the app listener private.
+- The backend can gate pages (including `/design`), assets, and the API with OIDC. With all `OIDC_*` settings absent, the gate is disabled. Setting any of them requires all six:
+  - `OIDC_ISSUER_URL` — HTTPS issuer URL.
+  - `OIDC_PUBLIC_ORIGIN` — HTTPS origin where visitors reach the app. Register its `/oauth2/callback` URL with the provider.
+  - `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` — confidential OIDC client credentials.
+  - `OIDC_SESSION_SECRET` — random secret of at least 32 characters used to sign cookies.
+  - `OIDC_ALLOWED_GROUP` — required membership in the provider's `groups` ID token claim.
 - By default the following env variables take effect:
   - `PORT` - the http port to bind to, defaults to `8080`
   - `DATABASE_URL` - a running postgres instance

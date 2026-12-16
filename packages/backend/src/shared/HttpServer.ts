@@ -7,12 +7,14 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
+import { mountAuth } from "@/features/auth/AuthApi";
 import { TodosApi } from "@/features/todos/TodosApi";
 import { honoJsErrorHandler } from "@/lib/honoJsApiErrorHandler";
 import { Logger } from "@/lib/Logger";
 import { requestObservability } from "@/lib/requestObservability";
 import { type RenderPage, serveStaticAssets } from "@/lib/serveStaticAssets";
 import { Config } from "./Config";
+import { readOidcConfig } from "./OidcConfig";
 import type { OnDeinit } from "./OnDeinit";
 import type { OnInit } from "./OnInit";
 
@@ -56,6 +58,9 @@ export class HttpServer implements OnDeinit, OnInit {
     const api = new Hono();
 
     app.use("*", requestObservability());
+    app.use("*", secureHeaders());
+    const oidc = readOidcConfig(process.env);
+    if (oidc) mountAuth(app, oidc);
     applySecurityMiddlewares(app, this.config);
 
     const distPath = dirname(fileURLToPath(import.meta.url));
@@ -91,8 +96,6 @@ export class HttpServer implements OnDeinit, OnInit {
 const logger = Logger.for(HttpServer);
 
 function applySecurityMiddlewares(app: Hono, config: Config) {
-  app.use("*", secureHeaders());
-
   if (config.corsOrigins.length > 0) {
     app.use(
       "*",

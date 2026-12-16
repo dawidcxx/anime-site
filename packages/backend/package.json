@@ -9,14 +9,15 @@
     "test": "tsc --noEmit && bun test"
   },
   "dependencies": {
+    "@anime-site/common": "workspace:*",
     "@electric-sql/pglite": "^0.4.1",
     "@electric-sql/pglite-socket": "^0.1.1",
     "@hono/node-server": "^2.1.5",
     "@needle-di/core": "^1.1.0",
-    "@anime-site/common": "workspace:*",
     "date-fns": "^4.1.0",
     "drizzle-orm": "^0.45.1",
     "hono": "^4.13.13",
+    "openid-client": "^6",
     "postgres": "^3.4.5",
     "serialize-error": "^13.0.1",
     "valibot": "^1.2.0"
