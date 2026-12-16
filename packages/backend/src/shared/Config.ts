@@ -39,6 +39,33 @@ export class Config {
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 1024 * 1024;
   }
 
+  public get mediaRoot(): string {
+    return (
+      this.overridesMap.mediaRoot ??
+      process.env["MEDIA_ROOT"] ??
+      `${process.cwd()}/.storage/media`
+    );
+  }
+
+  public get uploaderOidcSubject(): string | undefined {
+    if (this.overridesMap.uploaderOidcSubject !== undefined) {
+      return this.overridesMap.uploaderOidcSubject;
+    }
+    const fromEnv = process.env["OIDC_UPLOADER_SUBJECT"]?.trim();
+    return fromEnv && fromEnv.length > 0 ? fromEnv : undefined;
+  }
+
+  public get maxVideoUploadBytes(): number {
+    if (!isNil(this.overridesMap.maxVideoUploadBytes)) {
+      return this.overridesMap.maxVideoUploadBytes;
+    }
+    const fromEnv = process.env["MAX_VIDEO_UPLOAD_BYTES"];
+    const parsed = isNil(fromEnv) ? NaN : Number.parseInt(fromEnv, 10);
+    return Number.isFinite(parsed) && parsed > 0
+      ? parsed
+      : 8 * 1024 * 1024 * 1024;
+  }
+
   public get corsOrigins(): string[] {
     if (!isNil(this.overridesMap.corsOrigins)) {
       return this.overridesMap.corsOrigins;

@@ -177,5 +177,18 @@ async function ensureOk(response: Response): Promise<void> {
   }
 
   const errorBody = await response.text();
-  throw new Error(`Request failed with ${response.status}: ${errorBody}`);
+  let message = errorBody;
+  try {
+    const parsed = JSON.parse(errorBody) as { message?: unknown };
+    if (typeof parsed.message === "string" && parsed.message.length > 0) {
+      message = parsed.message;
+    }
+  } catch {
+    // Keep the raw response body when it is not JSON.
+  }
+  throw new Error(
+    message.length > 0
+      ? message
+      : `Request failed with ${response.status}: ${errorBody}`,
+  );
 }

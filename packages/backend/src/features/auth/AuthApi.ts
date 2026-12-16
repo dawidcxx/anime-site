@@ -3,7 +3,8 @@ import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
 import { Logger } from "@/lib/Logger";
 import type { OidcConfig } from "@/shared/OidcConfig";
 import { AuthMiddleware } from "./AuthMiddleware";
-import { AuthSession, authCookieOptions } from "./AuthSession";
+import { authCookieOptions, AuthSession } from "./AuthSession";
+import type { MemberResolver } from "./OidcIdentity";
 import {
   type LoginTransaction,
   oidcCallbackPath,
@@ -48,7 +49,8 @@ class AuthApi {
       this.config.sessionSecret,
       loginCookie,
     );
-    if (!signedLogin) return c.text("Sign-in session is missing or expired", 401);
+    if (!signedLogin)
+      return c.text("Sign-in session is missing or expired", 401);
     deleteCookie(c, loginCookie, authCookieOptions);
 
     try {
@@ -56,10 +58,14 @@ class AuthApi {
       if (login.expiresAt <= Date.now()) {
         return c.text("Sign-in session expired", 401);
       }
-      if (!(await this.oidc.verifyGroup(new URL(c.req.url).search, login))) {
+      const identity = await this.oidc.verifyLogin(
+        new URL(c.req.url).search,
+        login,
+      );
+      if (!identity) {
         return c.text("You do not have access to this site", 403);
       }
-      await this.session.establish(c);
+      await this.session.establish(c, identity);
       return c.redirect(login.returnTo);
     } catch (error) {
       logger.warn("OIDC callback failed", {
@@ -70,13 +76,18 @@ class AuthApi {
   };
 }
 
-export function mountAuth(app: Hono, config: OidcConfig) {
+export function mountAuth(
+  app: Hono,
+  config: OidcConfig,
+  resolveMember: MemberResolver,
+) {
   const session = new AuthSession(config);
   const authApi = new AuthApi(config, new OidcService(config), session);
   const authMiddleware = new AuthMiddleware(
     config.origin,
     session,
     authApi.startLogin,
+    resolveMember,
   );
 
   app.get(oidcCallbackPath, async (c, next) => {

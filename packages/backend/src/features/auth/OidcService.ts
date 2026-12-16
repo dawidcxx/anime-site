@@ -1,5 +1,6 @@
 import * as oidc from "openid-client";
 import type { OidcConfig } from "@/shared/OidcConfig";
+import type { OidcIdentity } from "./OidcIdentity";
 
 export const oidcCallbackPath = "/oauth2/callback";
 
@@ -27,18 +28,24 @@ export class OidcService {
       returnTo,
       expiresAt,
     };
-    const authorizationUrl = oidc.buildAuthorizationUrl(await this.getClient(), {
-      redirect_uri: this.callback.href,
-      scope: "openid groups",
-      code_challenge_method: "S256",
-      code_challenge: await oidc.calculatePKCECodeChallenge(login.verifier),
-      state: login.state,
-      nonce: login.nonce,
-    });
+    const authorizationUrl = oidc.buildAuthorizationUrl(
+      await this.getClient(),
+      {
+        redirect_uri: this.callback.href,
+        scope: "openid groups",
+        code_challenge_method: "S256",
+        code_challenge: await oidc.calculatePKCECodeChallenge(login.verifier),
+        state: login.state,
+        nonce: login.nonce,
+      },
+    );
     return { login, authorizationUrl };
   }
 
-  async verifyGroup(callbackQuery: string, login: LoginTransaction) {
+  async verifyLogin(
+    callbackQuery: string,
+    login: LoginTransaction,
+  ): Promise<OidcIdentity | undefined> {
     const callbackUrl = new URL(this.callback);
     callbackUrl.search = callbackQuery;
     const tokens = await oidc.authorizationCodeGrant(
@@ -51,8 +58,24 @@ export class OidcService {
         idTokenExpected: true,
       },
     );
-    const groups = tokens.claims()?.groups;
-    return Array.isArray(groups) && groups.includes(this.config.allowedGroup);
+    const claims = tokens.claims();
+    if (!claims) return undefined;
+    const groups = claims.groups;
+    if (!Array.isArray(groups) || !groups.includes(this.config.allowedGroup)) {
+      return undefined;
+    }
+    if (typeof claims.sub !== "string" || claims.sub.length === 0) {
+      return undefined;
+    }
+    const issuer =
+      typeof claims.iss === "string" && claims.iss.length > 0
+        ? claims.iss
+        : this.config.issuer.href;
+    return {
+      issuer,
+      subject: claims.sub,
+      displayName: pickDisplayName(claims),
+    };
   }
 
   private getClient() {
@@ -70,4 +93,24 @@ export class OidcService {
       });
     return this.discovery;
   }
+}
+
+function pickDisplayName(claims: Record<string, unknown>): string {
+  const candidates: unknown[] = [
+    claims.preferred_username,
+    claims.name,
+    claims.nickname,
+    [claims.given_name, claims.family_name].filter(Boolean).join(" "),
+    claims.given_name,
+  ];
+  for (const candidate of candidates) {
+    if (
+      typeof candidate === "string" &&
+      candidate.trim().length > 0 &&
+      !candidate.includes("@")
+    ) {
+      return candidate.trim().slice(0, 100);
+    }
+  }
+  return "Member";
 }

@@ -1,0 +1,91 @@
+import {
+  catalogContract,
+  CreateAnimeRequest,
+  CreateEpisodeRequest,
+  CreateSeasonRequest,
+  CreateSubtitleTrackRequest,
+  EpisodeParams,
+  HttpStatusCodes,
+  SeasonParams,
+  SetSkipRangesRequest,
+} from "@anime-site/common";
+import { inject, injectable } from "@needle-di/core";
+import { Hono } from "hono";
+import * as v from "valibot";
+import { requireUploader } from "@/features/auth/RequireUploader";
+import { Config } from "@/shared/Config";
+import { CatalogService } from "./CatalogService";
+
+@injectable()
+export class CatalogApi {
+  constructor(
+    private readonly catalogService: CatalogService = inject(CatalogService),
+    private readonly config: Config = inject(Config),
+  ) {}
+
+  build() {
+    const router = new Hono();
+    const uploaderOnly = requireUploader(this.config);
+
+    router.get(catalogContract.list.path, async (c) => {
+      const anime = await this.catalogService.getCatalog();
+      return c.json({ anime }, HttpStatusCodes.OK);
+    });
+
+    router.get(catalogContract.getSeason.path, async (c) => {
+      const params = v.parse(SeasonParams, c.req.param());
+      const response = await this.catalogService.getSeason(params);
+      return c.json(response, HttpStatusCodes.OK);
+    });
+
+    router.get(catalogContract.getEpisode.path, async (c) => {
+      const params = v.parse(EpisodeParams, c.req.param());
+      const response = await this.catalogService.getEpisode(params);
+      return c.json(response, HttpStatusCodes.OK);
+    });
+
+    router.post(catalogContract.createAnime.path, uploaderOnly, async (c) => {
+      const request = v.parse(CreateAnimeRequest, await c.req.json());
+      const created = await this.catalogService.createAnime(request);
+      return c.json(created, HttpStatusCodes.CREATED);
+    });
+
+    router.post(catalogContract.createSeason.path, uploaderOnly, async (c) => {
+      const request = v.parse(CreateSeasonRequest, await c.req.json());
+      const created = await this.catalogService.createSeason(request);
+      return c.json(created, HttpStatusCodes.CREATED);
+    });
+
+    router.post(catalogContract.createEpisode.path, uploaderOnly, async (c) => {
+      const request = v.parse(CreateEpisodeRequest, await c.req.json());
+      const created = await this.catalogService.createEpisode(request);
+      return c.json(created, HttpStatusCodes.CREATED);
+    });
+
+    router.post(
+      catalogContract.addSubtitleTrack.path,
+      uploaderOnly,
+      async (c) => {
+        const params = v.parse(EpisodeParams, c.req.param());
+        const request = v.parse(CreateSubtitleTrackRequest, await c.req.json());
+        const created = await this.catalogService.addSubtitleTrack(
+          params.episodeId,
+          request,
+        );
+        return c.json(created, HttpStatusCodes.CREATED);
+      },
+    );
+
+    router.put(catalogContract.setSkipRanges.path, uploaderOnly, async (c) => {
+      const params = v.parse(EpisodeParams, c.req.param());
+      const request = v.parse(SetSkipRangesRequest, await c.req.json());
+      const ranges = await this.catalogService.setSkipRanges(
+        params.episodeId,
+        request,
+      );
+      return c.json({ ranges }, HttpStatusCodes.OK);
+    });
+
+    return router;
+  }
+}

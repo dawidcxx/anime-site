@@ -8,6 +8,11 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { mountAuth } from "@/features/auth/AuthApi";
+import { CatalogApi } from "@/features/catalog/CatalogApi";
+import { CommentsApi } from "@/features/comments/CommentsApi";
+import { MediaApi } from "@/features/media/MediaApi";
+import { MembersApi } from "@/features/members/MembersApi";
+import { MembersService } from "@/features/members/MembersService";
 import { TodosApi } from "@/features/todos/TodosApi";
 import { honoJsErrorHandler } from "@/lib/honoJsApiErrorHandler";
 import { Logger } from "@/lib/Logger";
@@ -25,6 +30,11 @@ export class HttpServer implements OnDeinit, OnInit {
   constructor(
     private readonly config = inject(Config),
     private readonly todosApi = inject(TodosApi),
+    private readonly catalogApi = inject(CatalogApi),
+    private readonly commentsApi = inject(CommentsApi),
+    private readonly membersApi = inject(MembersApi),
+    private readonly mediaApi = inject(MediaApi),
+    private readonly membersService = inject(MembersService),
   ) {}
 
   async init() {
@@ -60,7 +70,24 @@ export class HttpServer implements OnDeinit, OnInit {
     app.use("*", requestObservability());
     app.use("*", secureHeaders());
     const oidc = readOidcConfig(process.env);
-    if (oidc) mountAuth(app, oidc);
+    if (oidc) {
+      mountAuth(app, oidc, (identity) =>
+        this.membersService.resolveMember(identity),
+      );
+    } else {
+      // Local development without OIDC configured: open access with a local identity.
+      app.use("*", async (c, next) => {
+        const identity = {
+          issuer: "local-dev",
+          subject: this.config.uploaderOidcSubject ?? "local-dev",
+          displayName: "Local Member",
+        };
+        const member = await this.membersService.resolveMember(identity);
+        c.set("oidcIdentity", identity);
+        c.set("member", member);
+        await next();
+      });
+    }
     applySecurityMiddlewares(app, this.config);
 
     const distPath = dirname(fileURLToPath(import.meta.url));
@@ -70,6 +97,10 @@ export class HttpServer implements OnDeinit, OnInit {
     api.onError(honoJsErrorHandler(fallBackErrorHandlerLogger));
 
     api.route("/", this.todosApi.build());
+    api.route("/", this.catalogApi.build());
+    api.route("/", this.commentsApi.build());
+    api.route("/", this.membersApi.build());
+    api.route("/", this.mediaApi.build());
     app.route("/api", api);
     app.get(
       "*",
@@ -117,18 +148,25 @@ function applySecurityMiddlewares(app: Hono, config: Config) {
     );
   }
 
-  app.use(
-    "*",
-    bodyLimit({
-      maxSize: config.maxRequestBodyBytes,
-      onError: (c) =>
-        c.json(
-          {
-            code: "PayloadTooLarge",
-            message: "Request body exceeds the configured limit",
-          },
-          HttpStatusCodes.PAYLOAD_TOO_LARGE,
-        ),
-    }),
-  );
+  const globalBodyLimit = bodyLimit({
+    maxSize: config.maxRequestBodyBytes,
+    onError: (c) =>
+      c.json(
+        {
+          code: "PayloadTooLarge",
+          message: "Request body exceeds the configured limit",
+        },
+        HttpStatusCodes.PAYLOAD_TOO_LARGE,
+      ),
+  });
+
+  app.use("*", async (c, next) => {
+    // Upload chunks are streamed to disk by the upload route with their own
+    // bounded size instead of buffering through the global body limit.
+    if (c.req.path.startsWith("/api/uploads/")) {
+      await next();
+      return;
+    }
+    await globalBodyLimit(c, next);
+  });
 }

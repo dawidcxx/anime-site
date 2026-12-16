@@ -1,17 +1,23 @@
 import type { Context, MiddlewareHandler } from "hono";
 import type { AuthSession } from "./AuthSession";
+import type { MemberResolver } from "./OidcIdentity";
 
 export class AuthMiddleware {
   constructor(
     private readonly origin: string,
     private readonly session: AuthSession,
     private readonly startLogin: (c: Context) => Promise<Response>,
+    private readonly resolveMember: MemberResolver,
   ) {}
 
   requireSession: MiddlewareHandler = async (c, next) => {
     try {
       const safeMethod = c.req.method === "GET" || c.req.method === "HEAD";
-      if (await this.session.isValid(c)) {
+      const identity = await this.session.isValid(c);
+      if (identity) {
+        const member = await this.resolveMember(identity);
+        c.set("oidcIdentity", identity);
+        c.set("member", member);
         if (!safeMethod && c.req.header("origin") !== this.origin) {
           return c.text("Request origin is not allowed", 403);
         }

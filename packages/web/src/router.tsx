@@ -4,8 +4,12 @@ import {
   createRouter,
   Link,
 } from "@tanstack/react-router";
+import { CatalogPage } from "./routes/CatalogPage";
 import { Components, Compositions, DesignPage } from "./routes/DesignPage";
-import { TodosPage } from "./routes/TodosPage";
+import { EpisodePage } from "./routes/EpisodePage";
+import { ProfilePage } from "./routes/ProfilePage";
+import { SeasonPage } from "./routes/SeasonPage";
+import { UploadPage } from "./routes/UploadPage";
 
 const rootRoute = createRootRoute({
   notFoundComponent: () => (
@@ -21,16 +25,40 @@ const rootRoute = createRootRoute({
 const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: TodosPage,
+  component: CatalogPage,
 });
 
-const todoRoute = createRoute({
+const seasonRoute = createRoute({
   getParentRoute: () => rootRoute,
-  path: "$todoId",
-  component: function TodoRoute() {
-    const { todoId } = todoRoute.useParams();
-    return <TodosPage selectedTodoId={todoId} />;
+  path: "seasons/$seasonId",
+  component: function SeasonRoute() {
+    const { seasonId } = seasonRoute.useParams();
+    return <SeasonPage seasonId={seasonId} />;
   },
+});
+
+const episodeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "episodes/$episodeId",
+  component: function EpisodeRoute() {
+    const { episodeId } = episodeRoute.useParams();
+    return <EpisodePage episodeId={episodeId} />;
+  },
+});
+
+const profileRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "profiles/$memberId",
+  component: function ProfileRoute() {
+    const { memberId } = profileRoute.useParams();
+    return <ProfilePage memberId={memberId} />;
+  },
+});
+
+const uploadRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "upload",
+  component: UploadPage,
 });
 
 const designRoute = createRoute({
@@ -59,7 +87,10 @@ const compositionsRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
-  todoRoute,
+  seasonRoute,
+  episodeRoute,
+  profileRoute,
+  uploadRoute,
   designRoute.addChildren([
     designIndexRoute,
     componentsRoute,

@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import { uuidFromString } from "@anime-site/common";
 import { Hono } from "hono";
 import { calculatePKCECodeChallenge } from "openid-client";
 import { readOidcConfig } from "@/shared/OidcConfig";
@@ -21,14 +22,22 @@ test("gates the app and only starts a session for a verified group member", asyn
   const clientId = "anime";
   const allowedGroup = "anime-site";
   const app = new Hono();
-  mountAuth(app, {
-    issuer,
-    origin,
-    clientId,
-    clientSecret: "client secret",
-    allowedGroup,
-    sessionSecret: "dev-only-session-secret-of-at-least-32-characters",
-  });
+  mountAuth(
+    app,
+    {
+      issuer,
+      origin,
+      clientId,
+      clientSecret: "client secret",
+      allowedGroup,
+      sessionSecret: "dev-only-session-secret-of-at-least-32-characters",
+    },
+    async (identity) => ({
+      id: uuidFromString("11111111-1111-4111-8111-111111111111"),
+      displayName: identity.displayName,
+      createdAt: new Date(),
+    }),
+  );
   app.get("/design", (c) => c.text("design page"));
   app.post("/api/todos", (c) => c.text("created"));
 

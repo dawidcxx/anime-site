@@ -1,0 +1,24 @@
+import {
+  InferOutput,
+  integer,
+  minLength,
+  minValue,
+  nullable,
+  number,
+  object,
+  pipe,
+  string,
+} from "valibot";
+import { JsDate } from "../core/JsDate";
+import { Uuid } from "../core/Uuid";
+
+export const Episode = object({
+  id: Uuid,
+  seasonId: Uuid,
+  episodeNumber: pipe(number(), integer(), minValue(1)),
+  title: nullable(pipe(string(), minLength(1))),
+  videoUrl: pipe(string(), minLength(1)),
+  createdAt: JsDate,
+});
+
+export type Episode = InferOutput<typeof Episode>;

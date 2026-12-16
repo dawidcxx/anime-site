@@ -1,6 +1,14 @@
 import { Container } from "@needle-di/core";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import { CatalogApi } from "./features/catalog/CatalogApi";
+import { CatalogService } from "./features/catalog/CatalogService";
+import { CommentsApi } from "./features/comments/CommentsApi";
+import { CommentsService } from "./features/comments/CommentsService";
+import { MediaApi } from "./features/media/MediaApi";
+import { MediaService } from "./features/media/MediaService";
+import { MembersApi } from "./features/members/MembersApi";
+import { MembersService } from "./features/members/MembersService";
 import { TodosApi } from "./features/todos/TodosApi";
 import { Cache } from "./shared/Cache";
 import { Config } from "./shared/Config";
@@ -36,18 +44,22 @@ export function createContainer(): Container {
   });
   container.bind(HttpServer);
 
-  // Todos feature
+  // Features
+  container.bind(MembersService);
+  container.bind(CatalogService);
+  container.bind(MediaService);
+  container.bind(CommentsService);
+  container.bind(MembersApi);
+  container.bind(CatalogApi);
+  container.bind(MediaApi);
+  container.bind(CommentsApi);
   container.bind(TodosApi);
 
   // Initables
   container.bind({
     multi: true,
     provide: OnInit,
-    useClass: class implements OnInit {
-      async init() {
-        console.log("Example init hook, remove me later");
-      }
-    },
+    useExisting: MediaService,
   });
   container.bind({
     multi: true,

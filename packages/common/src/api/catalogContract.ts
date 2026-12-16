@@ -1,0 +1,182 @@
+import {
+  array,
+  check,
+  finite,
+  InferOutput,
+  integer,
+  minValue,
+  nullable,
+  number,
+  object,
+  optional,
+  pipe,
+} from "valibot";
+import { Anime } from "../domain/anime/Anime";
+import { Episode } from "../domain/anime/Episode";
+import { Season } from "../domain/anime/Season";
+import { SkipRange, SkipRangeKind } from "../domain/anime/SkipRange";
+import { SubtitleTrack } from "../domain/anime/SubtitleTrack";
+import { JsDate } from "../domain/core/JsDate";
+import { Uuid } from "../domain/core/Uuid";
+import { NonEmptyString } from "./schemas";
+
+export const CatalogAnime = object({
+  id: Uuid,
+  title: NonEmptyString,
+  createdAt: JsDate,
+  seasons: array(Season),
+});
+
+export type CatalogAnime = InferOutput<typeof CatalogAnime>;
+
+export const CatalogResponse = object({
+  anime: array(CatalogAnime),
+});
+
+export type CatalogResponse = InferOutput<typeof CatalogResponse>;
+
+export const SeasonParams = object({
+  seasonId: Uuid,
+});
+
+export type SeasonParams = InferOutput<typeof SeasonParams>;
+
+export const SeasonDetailResponse = object({
+  season: Season,
+  anime: Anime,
+  episodes: array(Episode),
+});
+
+export type SeasonDetailResponse = InferOutput<typeof SeasonDetailResponse>;
+
+export const EpisodeParams = object({
+  episodeId: Uuid,
+});
+
+export type EpisodeParams = InferOutput<typeof EpisodeParams>;
+
+export const EpisodeDetailResponse = object({
+  episode: Episode,
+  season: Season,
+  anime: Anime,
+  subtitles: array(SubtitleTrack),
+  skipRanges: array(SkipRange),
+});
+
+export type EpisodeDetailResponse = InferOutput<typeof EpisodeDetailResponse>;
+
+export const CreateAnimeRequest = object({
+  title: NonEmptyString,
+});
+
+export type CreateAnimeRequest = InferOutput<typeof CreateAnimeRequest>;
+
+export const CreateSeasonRequest = object({
+  animeId: Uuid,
+  seasonNumber: pipe(number(), integer(), minValue(1)),
+  displayTitle: nullable(NonEmptyString),
+  description: NonEmptyString,
+  coverMediaId: Uuid,
+});
+
+export type CreateSeasonRequest = InferOutput<typeof CreateSeasonRequest>;
+
+export const CreateEpisodeRequest = object({
+  seasonId: Uuid,
+  episodeNumber: pipe(number(), integer(), minValue(1)),
+  title: nullable(NonEmptyString),
+  videoMediaId: Uuid,
+});
+
+export type CreateEpisodeRequest = InferOutput<typeof CreateEpisodeRequest>;
+
+export const CreateSubtitleTrackRequest = object({
+  languageTag: NonEmptyString,
+  label: NonEmptyString,
+  mediaId: Uuid,
+});
+
+export type CreateSubtitleTrackRequest = InferOutput<
+  typeof CreateSubtitleTrackRequest
+>;
+
+export const SkipRangeInputSchema = object({
+  kind: SkipRangeKind,
+  startSeconds: pipe(number(), finite(), minValue(0)),
+  endSeconds: pipe(number(), finite(), minValue(0)),
+});
+
+export type SkipRangeInputSchema = InferOutput<typeof SkipRangeInputSchema>;
+
+export const SetSkipRangesRequest = object({
+  ranges: array(
+    pipe(
+      SkipRangeInputSchema,
+      check(
+        (range) => range.endSeconds > range.startSeconds,
+        "End time must be greater than start time",
+      ),
+    ),
+  ),
+  durationSeconds: optional(pipe(number(), finite(), minValue(0))),
+});
+
+export type SetSkipRangesRequest = InferOutput<typeof SetSkipRangesRequest>;
+
+export const SetSkipRangesResponse = object({
+  ranges: array(SkipRange),
+});
+
+export type SetSkipRangesResponse = InferOutput<typeof SetSkipRangesResponse>;
+
+export const catalogContract = {
+  list: {
+    method: "GET",
+    path: "/catalog",
+    response: CatalogResponse,
+  },
+  getSeason: {
+    method: "GET",
+    path: "/seasons/:seasonId",
+    params: SeasonParams,
+    response: SeasonDetailResponse,
+  },
+  getEpisode: {
+    method: "GET",
+    path: "/episodes/:episodeId",
+    params: EpisodeParams,
+    response: EpisodeDetailResponse,
+  },
+  createAnime: {
+    method: "POST",
+    path: "/anime",
+    request: CreateAnimeRequest,
+    response: Anime,
+  },
+  createSeason: {
+    method: "POST",
+    path: "/seasons",
+    request: CreateSeasonRequest,
+    response: Season,
+  },
+  createEpisode: {
+    method: "POST",
+    path: "/episodes",
+    request: CreateEpisodeRequest,
+    response: Episode,
+  },
+  addSubtitleTrack: {
+    method: "POST",
+    path: "/episodes/:episodeId/subtitles",
+    params: EpisodeParams,
+    request: CreateSubtitleTrackRequest,
+    response: SubtitleTrack,
+  },
+  setSkipRanges: {
+    method: "PUT",
+    path: "/episodes/:episodeId/skip-ranges",
+    params: EpisodeParams,
+    request: SetSkipRangesRequest,
+    response: SetSkipRangesResponse,
+  },
+} as const;
