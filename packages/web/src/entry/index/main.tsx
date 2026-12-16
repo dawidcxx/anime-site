@@ -3,6 +3,9 @@ import { uuidFromString } from "@anime-site/common";
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Route, Router, Switch, useLocation } from "wouter";
+import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Inputs";
 import { useLoading } from "@/hooks/useLoading";
 import { todosApi } from "@/lib/apis";
 
@@ -95,36 +98,29 @@ function App({ selectedTodoId }: { selectedTodoId: string | null }) {
       <h1 className="mb-6 text-3xl font-bold">Todo Demo</h1>
 
       <form className="mb-6 flex gap-2" onSubmit={onCreate}>
-        <input
-          className="w-full rounded border border-gray-300 px-3 py-2"
+        <Input
+          aria-label="Todo title"
           placeholder="What needs to be done?"
           value={title}
           onChange={(event) => setTitle(event.target.value)}
         />
-        <button
-          className="rounded bg-black px-4 py-2 font-medium text-white"
-          type="submit"
-        >
-          Add
-        </button>
+        <Button type="submit">Add</Button>
       </form>
 
       {error && (
-        <p className="mb-4 rounded bg-red-50 p-3 text-sm text-red-700">
+        <Alert variant="danger" className="mb-4" role="alert">
           {error}
-        </p>
+        </Alert>
       )}
 
       {selectedTodo && (
-        <p className="mb-4 rounded bg-gray-100 p-3 text-sm text-gray-700">
-          Selected todo: {selectedTodo.content}
-        </p>
+        <Alert className="mb-4">Selected todo: {selectedTodo.content}</Alert>
       )}
 
       {selectedTodoId && !selectedTodo && (
-        <p className="mb-4 rounded bg-yellow-50 p-3 text-sm text-yellow-700">
+        <Alert variant="warning" className="mb-4">
           Selected todo does not exist.
-        </p>
+        </Alert>
       )}
 
       {isLoading ? (
@@ -134,41 +130,42 @@ function App({ selectedTodoId }: { selectedTodoId: string | null }) {
           {todos.map((todo) => (
             <li
               key={todo.id}
-              className={`flex items-center justify-between rounded border p-3 ${
+              className={`flex items-center justify-between gap-4 rounded-lg border p-3 ${
                 selectedTodoId === todo.id
-                  ? "border-black bg-gray-50"
-                  : "border-gray-200"
+                  ? "border-primary/50 bg-raised"
+                  : "border-line bg-surface"
               }`}
             >
               <button
-                className="text-left"
+                className="min-w-0 cursor-pointer text-left"
                 onClick={() => onSelect(todo.id)}
                 type="button"
               >
                 <p
                   className={
                     todo.completed
-                      ? "text-gray-400 line-through"
-                      : "text-gray-900"
+                      ? "break-words text-muted line-through"
+                      : "break-words text-foreground"
                   }
                 >
                   {todo.content}
                 </p>
-                <p className="text-xs text-gray-500">
+                <p className="text-xs text-muted">
                   {new Date(todo.createdAt).toLocaleString()}
                 </p>
               </button>
-              <button
-                className="rounded border border-gray-300 px-3 py-1 text-sm"
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0"
                 onClick={() => onToggle(todo.id)}
-                type="button"
               >
                 {todo.completed ? "Undo" : "Done"}
-              </button>
+              </Button>
             </li>
           ))}
           {todos.length === 0 && (
-            <li className="text-sm text-gray-500">No todos yet.</li>
+            <li className="text-sm text-muted">No todos yet.</li>
           )}
         </ul>
       )}

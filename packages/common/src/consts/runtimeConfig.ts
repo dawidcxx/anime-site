@@ -1,4 +1,4 @@
-export const CONFIG_PRELUDE_PLACEHOLDER = "{{ configPrelude }}";
+export const CONFIG_PRELUDE_PLACEHOLDER = "/* configPrelude */";
 export const APP_CONFIG_GLOBAL = "__APP_CONFIG__";
 
 export type RuntimeConfig = Record<string, string>;

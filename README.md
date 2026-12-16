@@ -27,6 +27,15 @@ Opinionated template on how to start a Vite + Bun backend project. Optimized for
 - Install dependencies: `bun install`
 - Run in development mode: `bun run dev`
 
+#### OpenID Connect provider
+
+The local Compose stack starts [Mock OAuth2 Server](https://github.com/navikt/mock-oauth2-server) with an interactive login page for test users. For clients running on the host, use:
+
+- Issuer: `http://127.0.0.1:6662/default`
+- Discovery: [OpenID configuration](http://127.0.0.1:6662/default/.well-known/openid-configuration)
+
+Use the mock issuer only for local development.
+
 ### Deployment
 
 - On each merge to `main` brach a whole application production image will be published at: `ghcr.io/$username/$repo_name:latest`
@@ -38,7 +47,7 @@ Opinionated template on how to start a Vite + Bun backend project. Optimized for
 
 ## Key commands
 
-- **Set up DB** `cd docker && docker compose up`
+- **Start local services** `cd docker && docker compose up -d`
 - **Install packages** `bun install`
 - **Run development server** `bun run dev`
 - **Run tests** `bun test`
