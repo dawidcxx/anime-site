@@ -6,7 +6,6 @@ import {
 } from "@anime-site/common";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { AppHeader } from "@/components/AppHeader";
 import { CommentsSection } from "@/components/CommentsSection";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -44,76 +43,73 @@ export function EpisodePage({ episodeId }: { episodeId: string }) {
   };
 
   return (
-    <div className="min-h-screen">
-      <AppHeader />
-      <main className="mx-auto max-w-4xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12">
+    <main className="mx-auto w-full min-w-0 max-w-4xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12">
+      {data ? (
+        <Link
+          to="/seasons/$seasonId"
+          params={{ seasonId: data.season.id }}
+          className="text-sm text-muted hover:text-foreground"
+        >
+          ← {data.anime.title} · Season {data.season.seasonNumber}
+        </Link>
+      ) : (
         <Link to="/" className="text-sm text-muted hover:text-foreground">
           ← Back to catalog
         </Link>
+      )}
 
-        {error && (
-          <Alert variant="danger" className="mt-5" role="alert">
-            {toErrorMessage(error, "Failed to load the episode")}
-          </Alert>
-        )}
-        {isLoading && (
-          <p className="mt-5 text-sm text-muted">Loading episode…</p>
-        )}
+      {error && (
+        <Alert variant="danger" className="mt-5" role="alert">
+          {toErrorMessage(error, "Failed to load the episode")}
+        </Alert>
+      )}
+      {isLoading && <p className="mt-5 text-sm text-muted">Loading episode…</p>}
 
-        {data && parsedId && (
-          <>
-            <div className="mt-5 mb-5 flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <p className="text-sm text-muted">
-                  <Link
-                    to="/seasons/$seasonId"
-                    params={{ seasonId: data.season.id }}
-                    className="hover:text-foreground"
-                  >
-                    {data.anime.title}
-                  </Link>{" "}
-                  ·{" "}
-                  {data.season.displayTitle ??
-                    `Season ${data.season.seasonNumber}`}
-                </p>
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl font-semibold">
-                    {data.episode.title ??
-                      `Episode ${data.episode.episodeNumber}`}
-                  </h1>
+      {data && parsedId && (
+        <>
+          <div className="mt-5 mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-semibold">
+                  {data.episode.title ??
+                    `Episode ${data.episode.episodeNumber}`}
+                </h1>
+                {data.episode.title && (
                   <Badge variant="accent">
                     Episode {data.episode.episodeNumber}
                   </Badge>
-                </div>
+                )}
               </div>
             </div>
+          </div>
 
-            <VideoPlayer
-              videoUrl={data.episode.videoUrl}
-              subtitles={data.subtitles}
-              skipRanges={data.skipRanges}
-              onPlaybackStart={recordPlaybackStart}
-              onDuration={setDurationSeconds}
+          <VideoPlayer
+            key={data.episode.id}
+            videoUrl={data.episode.videoUrl}
+            subtitles={data.subtitles}
+            skipRanges={data.skipRanges}
+            onPlaybackStart={recordPlaybackStart}
+            onDuration={setDurationSeconds}
+          />
+
+          <p className="mt-3 text-xs text-muted">
+            Your recent watches are visible to other signed-in members.
+          </p>
+
+          <CommentsSection key={parsedId} episodeId={parsedId} />
+
+          {me?.isUploader && (
+            <UploaderEpisodeTools
+              key={parsedId}
+              episodeId={parsedId}
+              durationSeconds={durationSeconds}
+              initialSkipRanges={data.skipRanges}
+              onUpdated={reload}
             />
-
-            <p className="mt-3 text-xs text-muted">
-              Your recent watches are visible to other signed-in members.
-            </p>
-
-            {me?.isUploader && (
-              <UploaderEpisodeTools
-                episodeId={parsedId}
-                durationSeconds={durationSeconds}
-                initialSkipRanges={data.skipRanges}
-                onUpdated={reload}
-              />
-            )}
-
-            <CommentsSection episodeId={parsedId} />
-          </>
-        )}
-      </main>
-    </div>
+          )}
+        </>
+      )}
+    </main>
   );
 }
 
@@ -149,6 +145,7 @@ function UploaderEpisodeTools({
   const [languageTag, setLanguageTag] = useState("");
   const [label, setLabel] = useState("");
   const [subtitleFile, setSubtitleFile] = useState<File | null>(null);
+  const subtitleInput = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -189,6 +186,7 @@ function UploaderEpisodeTools({
       setLanguageTag("");
       setLabel("");
       setSubtitleFile(null);
+      if (subtitleInput.current) subtitleInput.current.value = "";
       setStatus("Subtitle track added.");
       await onUpdated();
     } catch (err) {
@@ -232,110 +230,116 @@ function UploaderEpisodeTools({
   };
 
   return (
-    <section className="mt-8 rounded-2xl border border-line bg-surface p-5">
-      <h2 className="text-lg font-semibold">Manage episode</h2>
-      {error && (
-        <Alert variant="danger" className="mt-3" role="alert">
-          {error}
-        </Alert>
-      )}
-      {status && (
-        <Alert variant="info" className="mt-3">
-          {status}
-        </Alert>
-      )}
+    <details className="mt-8 rounded-2xl border border-line bg-surface">
+      <summary className="cursor-pointer p-5 font-semibold">
+        Manage episode
+      </summary>
+      <div className="px-5 pb-5">
+        {error && (
+          <Alert variant="danger" className="mt-3" role="alert">
+            {error}
+          </Alert>
+        )}
+        {status && (
+          <Alert variant="info" className="mt-3">
+            {status}
+          </Alert>
+        )}
 
-      <div className="mt-5 grid gap-8 md:grid-cols-2">
-        <form className="space-y-3" onSubmit={onAddSubtitle}>
-          <h3 className="font-medium">Add subtitle track</h3>
-          <p className="text-xs text-muted">
-            External WebVTT files only. No extraction or transcoding.
-          </p>
-          <div className="grid gap-2">
-            <label htmlFor="subtitle-language" className="text-sm font-medium">
-              Language tag
-            </label>
-            <Input
-              id="subtitle-language"
-              value={languageTag}
-              onChange={(event) => setLanguageTag(event.target.value)}
-              placeholder="en"
-            />
-          </div>
-          <div className="grid gap-2">
-            <label htmlFor="subtitle-label" className="text-sm font-medium">
-              Display label
-            </label>
-            <Input
-              id="subtitle-label"
-              value={label}
-              onChange={(event) => setLabel(event.target.value)}
-              placeholder="English"
-            />
-          </div>
-          <div className="grid gap-2">
-            <label htmlFor="subtitle-file" className="text-sm font-medium">
-              WebVTT file
-            </label>
-            <Input
-              id="subtitle-file"
-              type="file"
-              accept=".vtt,text/vtt"
-              onChange={(event) =>
-                setSubtitleFile(event.target.files?.[0] ?? null)
-              }
-            />
-          </div>
-          <Button type="submit" size="sm" disabled={busy}>
-            Add subtitle track
-          </Button>
-        </form>
+        <div className="mt-5 grid gap-8 md:grid-cols-2">
+          <form className="space-y-3" onSubmit={onAddSubtitle}>
+            <h3 className="font-medium">Add subtitle track</h3>
+            <p className="text-xs text-muted">Upload a WebVTT (.vtt) file.</p>
+            <div className="grid gap-2">
+              <label
+                htmlFor="subtitle-language"
+                className="text-sm font-medium"
+              >
+                Language tag
+              </label>
+              <Input
+                id="subtitle-language"
+                value={languageTag}
+                onChange={(event) => setLanguageTag(event.target.value)}
+                placeholder="en"
+              />
+            </div>
+            <div className="grid gap-2">
+              <label htmlFor="subtitle-label" className="text-sm font-medium">
+                Display label
+              </label>
+              <Input
+                id="subtitle-label"
+                value={label}
+                onChange={(event) => setLabel(event.target.value)}
+                placeholder="English"
+              />
+            </div>
+            <div className="grid gap-2">
+              <label htmlFor="subtitle-file" className="text-sm font-medium">
+                WebVTT file
+              </label>
+              <Input
+                id="subtitle-file"
+                ref={subtitleInput}
+                type="file"
+                accept=".vtt,text/vtt"
+                onChange={(event) =>
+                  setSubtitleFile(event.target.files?.[0] ?? null)
+                }
+              />
+            </div>
+            <Button type="submit" size="sm" disabled={busy}>
+              Add subtitle track
+            </Button>
+          </form>
 
-        <form className="space-y-3" onSubmit={onSaveSkipRanges}>
-          <h3 className="font-medium">Skip ranges</h3>
-          <p className="text-xs text-muted">
-            Times in seconds. Leave both fields blank to remove a range.
-          </p>
-          {(["opening", "ending"] as const).map((kind) => {
-            const isOpening = kind === "opening";
-            const start = isOpening ? openingStart : endingStart;
-            const end = isOpening ? openingEnd : endingEnd;
-            const setStart = isOpening ? setOpeningStart : setEndingStart;
-            const setEnd = isOpening ? setOpeningEnd : setEndingEnd;
-            return (
-              <fieldset key={kind} className="grid gap-2">
-                <legend className="text-sm font-medium">
-                  {skipRangeLabel(kind)}
-                </legend>
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    aria-label={`${skipRangeLabel(kind)} start seconds`}
-                    type="number"
-                    min={0}
-                    step="0.1"
-                    value={start}
-                    onChange={(event) => setStart(event.target.value)}
-                    placeholder="Start"
-                  />
-                  <Input
-                    aria-label={`${skipRangeLabel(kind)} end seconds`}
-                    type="number"
-                    min={0}
-                    step="0.1"
-                    value={end}
-                    onChange={(event) => setEnd(event.target.value)}
-                    placeholder="End"
-                  />
-                </div>
-              </fieldset>
-            );
-          })}
-          <Button type="submit" size="sm" disabled={busy}>
-            Save skip ranges
-          </Button>
-        </form>
+          <form className="space-y-3" onSubmit={onSaveSkipRanges}>
+            <h3 className="font-medium">Skip ranges</h3>
+            <p className="text-xs text-muted">
+              Times in seconds. Leave both fields blank to remove a range.
+            </p>
+            {(["opening", "ending"] as const).map((kind) => {
+              const isOpening = kind === "opening";
+              const start = isOpening ? openingStart : endingStart;
+              const end = isOpening ? openingEnd : endingEnd;
+              const setStart = isOpening ? setOpeningStart : setEndingStart;
+              const setEnd = isOpening ? setOpeningEnd : setEndingEnd;
+              return (
+                <fieldset key={kind} className="grid gap-2">
+                  <legend className="text-sm font-medium">
+                    {skipRangeLabel(kind)}
+                  </legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      aria-label={`${skipRangeLabel(kind)} start seconds`}
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      value={start}
+                      onChange={(event) => setStart(event.target.value)}
+                      placeholder="Start"
+                    />
+                    <Input
+                      aria-label={`${skipRangeLabel(kind)} end seconds`}
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      value={end}
+                      onChange={(event) => setEnd(event.target.value)}
+                      placeholder="End"
+                    />
+                  </div>
+                </fieldset>
+              );
+            })}
+            <Button type="submit" size="sm" disabled={busy}>
+              Save skip ranges
+            </Button>
+          </form>
+        </div>
       </div>
-    </section>
+    </details>
   );
 }
 

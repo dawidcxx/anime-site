@@ -12,7 +12,7 @@ services:
       timeout: 5s
       retries: 5
     ports:
-      - "6661:5432"
+      - "127.0.0.1:6661:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
@@ -22,7 +22,7 @@ services:
       ADMINER_DEFAULT_SERVER: db
       ADMINER_DESIGN: flat
     ports:
-      - "6664:8080"
+      - "127.0.0.1:6664:8080"
     depends_on:
       - db
 
@@ -33,17 +33,25 @@ services:
 
   app:
     image: anime-site:local
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     profiles:
       - full
     environment:
       DATABASE_URL: postgresql://anime-site:anime-site@db:5432/anime-site
       PORT: 8080
       HOST: 0.0.0.0
+      OIDC_UPLOADER_SUBJECT: local-preview
+      MEDIA_ROOT: /media
     ports:
-      - "6663:8080"
+      - "127.0.0.1:6663:8080"
+    volumes:
+      - app_media:/media
     depends_on:
       db:
         condition: service_healthy
 
 volumes:
   postgres_data:
+  app_media:

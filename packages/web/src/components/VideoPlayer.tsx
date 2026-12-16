@@ -4,7 +4,7 @@ import {
   type SubtitleTrack,
 } from "@anime-site/common";
 import { useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/Badge";
+import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Inputs";
 
@@ -29,6 +29,7 @@ export function VideoPlayer({
   const [selectedTrackId, setSelectedTrackId] = useState("off");
   const [autoSkip, setAutoSkip] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [videoFailed, setVideoFailed] = useState(false);
 
   useEffect(() => {
     try {
@@ -39,13 +40,9 @@ export function VideoPlayer({
   }, []);
 
   const applySubtitleSelection = (video: HTMLVideoElement) => {
-    const tracks = video.textTracks;
-    for (let index = 0; index < tracks.length; index += 1) {
-      const subtitle = subtitles[index];
-      tracks[index]!.mode =
-        selectedTrackId !== "off" && subtitle?.id === selectedTrackId
-          ? "showing"
-          : "disabled";
+    for (const track of video.querySelectorAll("track")) {
+      track.track.mode =
+        track.dataset.trackId === selectedTrackId ? "showing" : "disabled";
     }
   };
 
@@ -67,7 +64,7 @@ export function VideoPlayer({
     if (video.currentTime < activeRange.endSeconds) {
       video.currentTime = activeRange.endSeconds;
     }
-  }, [autoSkip, activeRange]);
+  }, [autoSkip, activeRange, currentTime]);
 
   const toggleAutoSkip = () => {
     const next = !autoSkip;
@@ -90,10 +87,12 @@ export function VideoPlayer({
       <video
         ref={videoRef}
         controls
+        playsInline
         preload="metadata"
         className="aspect-video w-full rounded-xl border border-line bg-black"
         src={videoUrl}
-        onPlay={onPlaybackStart}
+        onPlaying={onPlaybackStart}
+        onError={() => setVideoFailed(true)}
         onTimeUpdate={(event) => {
           const time = event.currentTarget.currentTime;
           setCurrentTime(time);
@@ -107,6 +106,7 @@ export function VideoPlayer({
         {subtitles.map((track) => (
           <track
             key={track.id}
+            data-track-id={track.id}
             kind="subtitles"
             src={track.url}
             srcLang={track.languageTag}
@@ -115,45 +115,46 @@ export function VideoPlayer({
         ))}
       </video>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-2 text-sm">
-          <span className="font-medium">Subtitles</span>
-          <select
-            aria-label="Subtitle language"
-            value={selectedTrackId}
-            onChange={(event) => setSelectedTrackId(event.target.value)}
-            className="min-h-9 rounded-md border border-control bg-background px-2 py-1 text-sm text-foreground"
-          >
-            <option value="off">Off</option>
-            {subtitles.map((track) => (
-              <option key={track.id} value={track.id}>
-                {track.label} ({track.languageTag})
-              </option>
-            ))}
-          </select>
-        </label>
+      {videoFailed && (
+        <Alert variant="danger" role="alert">
+          The video couldn’t play. Refresh the page to retry.
+        </Alert>
+      )}
 
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={autoSkip} onChange={toggleAutoSkip} />
-          Auto-skip opening and ending
-        </label>
+      {(subtitles.length > 0 || skipRanges.length > 0) && (
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-line bg-surface px-4 py-3">
+          {subtitles.length > 0 && (
+            <label className="flex items-center gap-2 text-sm">
+              <span className="font-medium">Subtitles</span>
+              <select
+                aria-label="Subtitle language"
+                value={selectedTrackId}
+                onChange={(event) => setSelectedTrackId(event.target.value)}
+                className="min-h-9 rounded-md border border-control bg-background px-2 py-1 text-sm text-foreground"
+              >
+                <option value="off">Off</option>
+                {subtitles.map((track) => (
+                  <option key={track.id} value={track.id}>
+                    {track.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
-        {activeRange && (
-          <Button size="sm" onClick={skipActiveRange}>
-            Skip {skipRangeLabel(activeRange.kind).toLowerCase()} (
-            {Math.max(0, Math.ceil(activeRange.endSeconds - currentTime))}s)
-          </Button>
-        )}
-      </div>
+          {skipRanges.length > 0 && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={autoSkip} onChange={toggleAutoSkip} />
+              Auto-skip opening and ending
+            </label>
+          )}
 
-      {skipRanges.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {skipRanges.map((range) => (
-            <Badge key={range.id} variant="accent">
-              {skipRangeLabel(range.kind)}: {range.startSeconds.toFixed(1)}s–
-              {range.endSeconds.toFixed(1)}s
-            </Badge>
-          ))}
+          {activeRange && !autoSkip && (
+            <Button size="sm" onClick={skipActiveRange}>
+              Skip {skipRangeLabel(activeRange.kind).toLowerCase()} (
+              {Math.max(0, Math.ceil(activeRange.endSeconds - currentTime))}s)
+            </Button>
+          )}
         </div>
       )}
     </div>

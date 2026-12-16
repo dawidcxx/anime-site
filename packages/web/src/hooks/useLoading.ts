@@ -18,9 +18,7 @@ export function useLoading<K extends Key | Key[], TOutput>(
 }
 
 const SWR_DEFAULT_OPTIONS = {
-  // remove useSWR BS
   revalidateOnFocus: false,
   revalidateOnReconnect: false,
-  revalidateIfStale: false,
   shouldRetryOnError: false,
 };

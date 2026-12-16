@@ -7,7 +7,16 @@ export function Input({
   className = "",
   ...props
 }: ComponentPropsWithRef<"input">) {
-  return <input className={`min-h-10 ${fieldClass} ${className}`} {...props} />;
+  const fileClass =
+    props.type === "file"
+      ? "min-w-0 file:mr-3 file:cursor-pointer file:rounded file:bg-raised file:px-2 file:py-1 file:font-medium file:text-foreground"
+      : "";
+  return (
+    <input
+      className={`min-h-10 ${fieldClass} ${fileClass} ${className}`}
+      {...props}
+    />
+  );
 }
 
 export function Textarea({

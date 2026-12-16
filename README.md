@@ -27,6 +27,11 @@ Opinionated template on how to start a Vite + Bun backend project. Optimized for
 - Install dependencies: `bun install`
 - Run in development mode: `bun run dev`
 
+For a full local browser preview (including uploads), run
+`docker compose -f docker/docker-compose.yml --profile full up -d --build app`
+and point the browser MCP at `http://localhost:6663`. The preview uses a local
+uploader identity and persists uploads alongside its local database.
+
 #### OpenID Connect provider
 
 The local Compose stack starts [Mock OAuth2 Server](https://github.com/navikt/mock-oauth2-server) with an interactive login page for test users. For clients running on the host, use:
