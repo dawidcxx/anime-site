@@ -30,6 +30,20 @@ export class Config {
     return this.overridesMap.httpPort ?? process.env["PORT"] ?? "8080";
   }
 
+  public get snatcherUrl(): string | undefined {
+    return this.overridesMap.snatcherUrl ?? process.env.SNATCHER_URL?.trim();
+  }
+
+  public get snatcherToken(): string {
+    const token = this.overridesMap.snatcherToken ?? process.env.SNATCHER_TOKEN;
+    if (!token || !/^[A-Za-z0-9._~+/-]{32,}=*$/.test(token)) {
+      throw new Error(
+        "SNATCHER_TOKEN must be a bearer token of at least 32 characters",
+      );
+    }
+    return token;
+  }
+
   public get maxRequestBodyBytes(): number {
     if (!isNil(this.overridesMap.maxRequestBodyBytes)) {
       return this.overridesMap.maxRequestBodyBytes;

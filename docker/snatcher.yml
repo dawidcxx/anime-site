@@ -1,0 +1,21 @@
+services:
+  app:
+    environment:
+      SNATCHER_URL: http://snatcher:8080
+      SNATCHER_TOKEN: ${SNATCHER_TOKEN:?Set a shared snatcher token}
+    networks:
+      - default
+      - control
+
+  snatcher:
+    image: anime-site:local
+    command: ["bun", "run", "main.js", "--snatcher"]
+    environment:
+      SNATCHER_TOKEN: ${SNATCHER_TOKEN:?Set a shared snatcher token}
+    networks:
+      - control
+
+networks:
+  default: {}
+  control:
+    internal: true

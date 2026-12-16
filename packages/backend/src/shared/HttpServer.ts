@@ -13,6 +13,7 @@ import { CommentsApi } from "@/features/comments/CommentsApi";
 import { MediaApi } from "@/features/media/MediaApi";
 import { MembersApi } from "@/features/members/MembersApi";
 import { MembersService } from "@/features/members/MembersService";
+import { SnatcherApi } from "@/features/snatcher/SnatcherApi";
 import { TodosApi } from "@/features/todos/TodosApi";
 import { honoJsErrorHandler } from "@/lib/honoJsApiErrorHandler";
 import { Logger } from "@/lib/Logger";
@@ -35,6 +36,7 @@ export class HttpServer implements OnDeinit, OnInit {
     private readonly membersApi = inject(MembersApi),
     private readonly mediaApi = inject(MediaApi),
     private readonly membersService = inject(MembersService),
+    private readonly snatcherApi = inject(SnatcherApi),
   ) {}
 
   async init() {
@@ -101,6 +103,7 @@ export class HttpServer implements OnDeinit, OnInit {
     api.route("/", this.commentsApi.build());
     api.route("/", this.membersApi.build());
     api.route("/", this.mediaApi.build());
+    api.route("/", this.snatcherApi.build());
     app.route("/api", api);
     app.get(
       "*",

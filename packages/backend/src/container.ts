@@ -9,6 +9,8 @@ import { MediaApi } from "./features/media/MediaApi";
 import { MediaService } from "./features/media/MediaService";
 import { MembersApi } from "./features/members/MembersApi";
 import { MembersService } from "./features/members/MembersService";
+import { SnatcherApi } from "./features/snatcher/SnatcherApi";
+import { SnatcherClient } from "./features/snatcher/SnatcherClient";
 import { TodosApi } from "./features/todos/TodosApi";
 import { Cache } from "./shared/Cache";
 import { Config } from "./shared/Config";
@@ -53,6 +55,8 @@ export function createContainer(): Container {
   container.bind(CatalogApi);
   container.bind(MediaApi);
   container.bind(CommentsApi);
+  container.bind(SnatcherClient);
+  container.bind(SnatcherApi);
   container.bind(TodosApi);
 
   // Initables

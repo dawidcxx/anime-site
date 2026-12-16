@@ -32,6 +32,8 @@ For a full local browser preview (including uploads), run
 and point the browser MCP at `http://localhost:6663`. The preview uses a local
 uploader identity and persists uploads alongside its local database.
 
+For the optional snatcher process, see [Snatcher service](docs/snatcher.md).
+
 #### OpenID Connect provider
 
 The local Compose stack starts [Mock OAuth2 Server](https://github.com/navikt/mock-oauth2-server) with an interactive login page for test users. For clients running on the host, use:

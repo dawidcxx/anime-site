@@ -5,14 +5,20 @@ import { sleep } from "./lib/sleep";
 import { Migrator } from "./shared/migrations/Migrator";
 import { OnDeinit } from "./shared/OnDeinit";
 import { OnInit } from "./shared/OnInit";
+import { createSnatcherContainer } from "./snatcher/container";
 
 const logger = Logger.for("main");
-const container = createContainer();
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== "--snatcher")) {
+  throw new Error("Usage: main.js [--snatcher]");
+}
+const snatcher = args[0] === "--snatcher";
+const container = snatcher ? createSnatcherContainer() : createContainer();
 
-process.title = "anime-site";
+process.title = snatcher ? "anime-site-snatcher" : "anime-site";
 
 try {
-  await container.get(Migrator).up();
+  if (!snatcher) await container.get(Migrator).up();
 } catch (e) {
   logger.error("Failed to apply database migrations", {
     error: serializeError(e),
