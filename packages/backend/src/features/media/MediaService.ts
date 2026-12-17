@@ -197,6 +197,58 @@ export class MediaService implements OnInit {
       .where(eq(uploadSessionTable.id, uploadId));
   }
 
+  async registerGeneratedFile(
+    stagedPath: string,
+    input: {
+      kind: MediaKind;
+      originalName: string;
+      contentType: string;
+      extension: string;
+    },
+  ): Promise<MediaFile> {
+    if (!/^\.[a-zA-Z0-9]{1,8}$/.test(input.extension)) {
+      throw new UploadInvalidError("Invalid generated media extension");
+    }
+    let sizeBytes: number;
+    try {
+      const info = await fs.stat(stagedPath);
+      if (!info.isFile() || info.size <= 0) {
+        throw new UploadInvalidError("Generated media file is empty");
+      }
+      sizeBytes = info.size;
+    } catch (error) {
+      if (error instanceof UploadInvalidError) throw error;
+      throw new UploadInvalidError("Generated media file is missing");
+    }
+    const mediaId = generateId();
+    const storageKey = `${mediaId}${input.extension}`;
+    await fs.mkdir(this.filesDir, { recursive: true });
+    const filePath = resolve(this.filesDir, storageKey);
+    await fs.rename(stagedPath, filePath);
+    try {
+      const [inserted] = await this.db
+        .insert(mediaFileTable)
+        .values({
+          id: mediaId,
+          kind: input.kind,
+          storageKey,
+          originalName: input.originalName,
+          contentType: input.contentType,
+          sizeBytes,
+        })
+        .returning();
+      if (!inserted) throw new Error("Failed to store media metadata");
+      return mapMedia(inserted);
+    } catch (error) {
+      await fs.rm(filePath, { force: true });
+      throw error;
+    }
+  }
+
+  get uploadStagingDir(): string {
+    return this.uploadsDir;
+  }
+
   async resolveMedia(mediaId: Uuid): Promise<ResolvedMedia> {
     const [row] = await this.db
       .select()

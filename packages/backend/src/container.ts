@@ -9,8 +9,11 @@ import { MediaApi } from "./features/media/MediaApi";
 import { MediaService } from "./features/media/MediaService";
 import { MembersApi } from "./features/members/MembersApi";
 import { MembersService } from "./features/members/MembersService";
+import { MediaImportService } from "./features/snatcher/MediaImportService";
+import { SnatchJobService } from "./features/snatcher/SnatchJobService";
 import { SnatcherApi } from "./features/snatcher/SnatcherApi";
 import { SnatcherClient } from "./features/snatcher/SnatcherClient";
+import { SnatcherJobProcessor } from "./features/snatcher/SnatcherJobProcessor";
 import { TodosApi } from "./features/todos/TodosApi";
 import { Cache } from "./shared/Cache";
 import { Config } from "./shared/Config";
@@ -56,6 +59,9 @@ export function createContainer(): Container {
   container.bind(MediaApi);
   container.bind(CommentsApi);
   container.bind(SnatcherClient);
+  container.bind(MediaImportService);
+  container.bind(SnatchJobService);
+  container.bind(SnatcherJobProcessor);
   container.bind(SnatcherApi);
   container.bind(TodosApi);
 
@@ -68,10 +74,20 @@ export function createContainer(): Container {
   container.bind({
     multi: true,
     provide: OnInit,
+    useExisting: SnatcherJobProcessor,
+  });
+  container.bind({
+    multi: true,
+    provide: OnInit,
     useExisting: HttpServer,
   });
 
   // De-initables
+  container.bind({
+    multi: true,
+    provide: OnDeinit,
+    useExisting: SnatcherJobProcessor,
+  });
   container.bind({
     multi: true,
     provide: OnDeinit,

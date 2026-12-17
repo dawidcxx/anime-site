@@ -32,7 +32,18 @@ export function CatalogPage() {
 
       {isLoading && <p className="text-sm text-muted">Loading catalog…</p>}
 
-      {!isLoading && !error && !anime.some((entry) => entry.seasons.length) && (
+      {me?.isUploader && (
+        <div className="mb-6 flex flex-wrap gap-2">
+          <Link to="/register" className={buttonClasses("primary", "sm")}>
+            Register anime
+          </Link>
+          <Link to="/upload" className={buttonClasses("secondary", "sm")}>
+            Upload episode
+          </Link>
+        </div>
+      )}
+
+      {!isLoading && !error && anime.length === 0 && (
         <section className="rounded-2xl border border-dashed border-line bg-surface px-6 py-12 text-center">
           <img
             src="/favicon.svg"
@@ -44,34 +55,48 @@ export function CatalogPage() {
           <h2 className="text-lg font-semibold">The library is empty</h2>
           <p className="mt-1 text-sm text-muted">
             {me?.isUploader
-              ? "Upload an MP4 to add the first season."
-              : "Seasons will appear here once they’re added."}
+              ? "Register an anime or upload an MP4 to add the first season."
+              : "Anime will appear here once they’re added."}
           </p>
           {me?.isUploader && (
-            <Link
-              to="/upload"
-              className={`${buttonClasses()} mt-5`}
-            >
-              Upload your first episode
-            </Link>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              <Link to="/register" className={buttonClasses()}>
+                Register anime
+              </Link>
+              <Link to="/upload" className={buttonClasses("secondary")}>
+                Upload episode
+              </Link>
+            </div>
           )}
         </section>
       )}
 
       <div className="space-y-10">
-        {anime
-          .filter((entry) => entry.seasons.length > 0)
-          .map((entry) => (
-            <section key={entry.id} aria-labelledby={`anime-${entry.id}`}>
-              <div className="mb-4 flex flex-wrap items-baseline gap-3">
-                <h2 id={`anime-${entry.id}`} className="text-xl font-semibold">
-                  {entry.title}
-                </h2>
-                <Badge>
-                  {entry.seasons.length}{" "}
-                  {entry.seasons.length === 1 ? "season" : "seasons"}
-                </Badge>
+        {anime.map((entry) => (
+          <section key={entry.id} aria-labelledby={`anime-${entry.id}`}>
+            <div className="mb-4 flex flex-wrap items-baseline gap-3">
+              <h2 id={`anime-${entry.id}`} className="text-xl font-semibold">
+                {entry.title}
+              </h2>
+              <Badge>
+                {entry.seasons.length}{" "}
+                {entry.seasons.length === 1 ? "season" : "seasons"}
+              </Badge>
+              {me?.isUploader && (
+                <Link
+                  to="/register"
+                  search={{ animeId: entry.id }}
+                  className="text-xs font-medium text-primary underline"
+                >
+                  Add season
+                </Link>
+              )}
+            </div>
+            {entry.seasons.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-line bg-surface px-4 py-6 text-sm text-muted">
+                No seasons yet.
               </div>
+            ) : (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 lg:grid-cols-4">
                 {entry.seasons.map((season) => (
                   <Link
@@ -104,8 +129,9 @@ export function CatalogPage() {
                   </Link>
                 ))}
               </div>
-            </section>
-          ))}
+            )}
+          </section>
+        ))}
       </div>
     </main>
   );

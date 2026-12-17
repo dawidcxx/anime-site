@@ -1,12 +1,13 @@
-import useSWR from "swr";
+import useSWR, { type SWRConfiguration } from "swr";
 
 type Key = string;
 
 export function useLoading<K extends Key | Key[], TOutput>(
   key: K,
   fetcher: (key: K) => Promise<TOutput>,
+  options: SWRConfiguration<TOutput, Error> = {},
 ) {
-  const swr = useSWR(key, fetcher, SWR_DEFAULT_OPTIONS);
+  const swr = useSWR(key, fetcher, { ...SWR_DEFAULT_OPTIONS, ...options });
   return {
     data: swr.data,
     error: swr.error,

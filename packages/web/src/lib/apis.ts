@@ -3,6 +3,7 @@ import {
   commentsContract,
   createFetchClient,
   membersContract,
+  snatcherContract,
   todosContract,
 } from "@anime-site/common";
 
@@ -14,5 +15,8 @@ export const commentsApi = createFetchClient(commentsContract, {
   baseUrl: "/api",
 });
 export const membersApi = createFetchClient(membersContract, {
+  baseUrl: "/api",
+});
+export const snatcherApi = createFetchClient(snatcherContract, {
   baseUrl: "/api",
 });

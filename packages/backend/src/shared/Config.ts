@@ -44,6 +44,40 @@ export class Config {
     return token;
   }
 
+  public get snatcherDataRoot(): string {
+    return (
+      this.overridesMap.snatcherDataRoot ??
+      process.env["SNATCHER_DATA_ROOT"] ??
+      `${process.cwd()}/.storage/snatcher`
+    );
+  }
+
+  public get snatcherDownloadRoot(): string {
+    return (
+      this.overridesMap.snatcherDownloadRoot ??
+      process.env["SNATCHER_DOWNLOAD_ROOT"] ??
+      `${this.snatcherDataRoot}/downloads`
+    );
+  }
+
+  public get snatcherTransmissionRpcPort(): number {
+    const value =
+      this.overridesMap.snatcherTransmissionRpcPort ??
+      Number.parseInt(process.env["SNATCHER_TRANSMISSION_RPC_PORT"] ?? "", 10);
+    return Number.isInteger(value) && value > 0 && value < 65536
+      ? value
+      : 19091;
+  }
+
+  public get snatcherPeerPort(): number {
+    const value =
+      this.overridesMap.snatcherPeerPort ??
+      Number.parseInt(process.env["SNATCHER_PEER_PORT"] ?? "", 10);
+    return Number.isInteger(value) && value > 0 && value < 65536
+      ? value
+      : 51413;
+  }
+
   public get maxRequestBodyBytes(): number {
     if (!isNil(this.overridesMap.maxRequestBodyBytes)) {
       return this.overridesMap.maxRequestBodyBytes;
@@ -78,6 +112,18 @@ export class Config {
     return Number.isFinite(parsed) && parsed > 0
       ? parsed
       : 8 * 1024 * 1024 * 1024;
+  }
+
+  public get ffmpegPath(): string {
+    return (
+      this.overridesMap.ffmpegPath ?? process.env["FFMPEG_PATH"] ?? "ffmpeg"
+    );
+  }
+
+  public get ffprobePath(): string {
+    return (
+      this.overridesMap.ffprobePath ?? process.env["FFPROBE_PATH"] ?? "ffprobe"
+    );
   }
 
   public get corsOrigins(): string[] {

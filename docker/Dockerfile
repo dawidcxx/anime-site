@@ -28,6 +28,8 @@ RUN bun run build:backend
 FROM oven/bun:1-alpine AS runtime
 WORKDIR /app
 
+RUN apk add --no-cache ffmpeg transmission-daemon
+
 # Backend runtime bundle (includes frontend under ./public when available)
 COPY --from=builder /app/packages/backend/dist ./
 ENV PORT=8080

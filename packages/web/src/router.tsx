@@ -9,7 +9,12 @@ import { CatalogPage } from "./routes/CatalogPage";
 import { Components, Compositions, DesignPage } from "./routes/DesignPage";
 import { EpisodePage } from "./routes/EpisodePage";
 import { ProfilePage } from "./routes/ProfilePage";
+import { RegisterAnimePage } from "./routes/RegisterAnimePage";
 import { SeasonPage } from "./routes/SeasonPage";
+import { SnatcherJobPage } from "./routes/SnatcherJobPage";
+import { SnatcherJobsPage } from "./routes/SnatcherJobsPage";
+import { SnatcherNewPage } from "./routes/SnatcherNewPage";
+import { SnatcherSeedingPage } from "./routes/SnatcherSeedingPage";
 import { UploadPage } from "./routes/UploadPage";
 
 const rootRoute = createRootRoute({
@@ -68,6 +73,53 @@ const uploadRoute = createRoute({
   component: UploadPage,
 });
 
+const registerRoute = createRoute({
+  getParentRoute: () => libraryRoute,
+  path: "register",
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { animeId?: string; returnTo?: string; release?: string } => ({
+    animeId:
+      typeof search.animeId === "string" ? search.animeId : undefined,
+    returnTo:
+      typeof search.returnTo === "string" ? search.returnTo : undefined,
+    release:
+      typeof search.release === "string" ? search.release : undefined,
+  }),
+  component: RegisterAnimePage,
+});
+
+const snatcherNewRoute = createRoute({
+  getParentRoute: () => libraryRoute,
+  path: "snatcher/new",
+  validateSearch: (search: Record<string, unknown>): { release?: string } => ({
+    release:
+      typeof search.release === "string" ? search.release : undefined,
+  }),
+  component: SnatcherNewPage,
+});
+
+const snatcherJobsRoute = createRoute({
+  getParentRoute: () => libraryRoute,
+  path: "snatcher/jobs",
+  component: SnatcherJobsPage,
+});
+
+const snatcherJobRoute = createRoute({
+  getParentRoute: () => libraryRoute,
+  path: "snatcher/jobs/$jobId",
+  component: function SnatcherJobRoute() {
+    const { jobId } = snatcherJobRoute.useParams();
+    return <SnatcherJobPage jobId={jobId} />;
+  },
+});
+
+const snatcherSeedingRoute = createRoute({
+  getParentRoute: () => libraryRoute,
+  path: "snatcher/seeding",
+  component: SnatcherSeedingPage,
+});
+
 const designRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "design",
@@ -99,6 +151,11 @@ const routeTree = rootRoute.addChildren([
     episodeRoute,
     profileRoute,
     uploadRoute,
+    registerRoute,
+    snatcherNewRoute,
+    snatcherJobsRoute,
+    snatcherJobRoute,
+    snatcherSeedingRoute,
   ]),
   designRoute.addChildren([
     designIndexRoute,

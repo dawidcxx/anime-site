@@ -3,6 +3,9 @@ services:
     environment:
       SNATCHER_URL: http://snatcher:8080
       SNATCHER_TOKEN: ${SNATCHER_TOKEN:?Set a shared snatcher token}
+      SNATCHER_DOWNLOAD_ROOT: /data/snatcher/downloads
+    volumes:
+      - snatcher_data:/data/snatcher:ro
     networks:
       - default
       - control
@@ -12,10 +15,18 @@ services:
     command: ["bun", "run", "main.js", "--snatcher"]
     environment:
       SNATCHER_TOKEN: ${SNATCHER_TOKEN:?Set a shared snatcher token}
+      SNATCHER_DATA_ROOT: /data/snatcher
+    volumes:
+      - snatcher_data:/data/snatcher
     networks:
       - control
+      - egress
 
 networks:
   default: {}
   control:
     internal: true
+  egress: {}
+
+volumes:
+  snatcher_data:
