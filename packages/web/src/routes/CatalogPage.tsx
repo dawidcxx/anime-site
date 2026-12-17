@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { EditAnimeForm } from "@/components/EditAnimeForm";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
@@ -7,6 +9,7 @@ import { catalogApi, membersApi } from "@/lib/apis";
 import { toErrorMessage } from "@/lib/media";
 
 export function CatalogPage() {
+  const [editingAnimeId, setEditingAnimeId] = useState<string | null>(null);
   const { data, error, isLoading } = useLoading("catalog", () =>
     catalogApi.list(),
   );
@@ -91,9 +94,41 @@ export function CatalogPage() {
                   Add season
                 </Link>
               )}
+              {me?.isUploader && entry.seasons.length === 0 && (
+                <button
+                  type="button"
+                  aria-label={`Edit ${entry.title}`}
+                  aria-expanded={editingAnimeId === entry.id}
+                  disabled={editingAnimeId !== null}
+                  className="text-xs text-muted enabled:cursor-pointer hover:enabled:text-foreground hover:enabled:underline"
+                  onClick={() => setEditingAnimeId(entry.id)}
+                >
+                  Edit
+                </button>
+              )}
             </div>
+            {me?.isUploader && editingAnimeId === entry.id && (
+              <div className="mb-4">
+                <EditAnimeForm
+                  anime={entry}
+                  onClose={() => setEditingAnimeId(null)}
+                />
+              </div>
+            )}
+            {entry.description && (
+              <p className="mb-4 text-sm whitespace-pre-line text-muted">
+                {entry.description}
+              </p>
+            )}
             {entry.seasons.length === 0 ? (
               <div className="rounded-xl border border-dashed border-line bg-surface px-4 py-6 text-sm text-muted">
+                {entry.bannerImageUrl && (
+                  <img
+                    src={entry.bannerImageUrl}
+                    alt=""
+                    className="mb-4 aspect-[3/1] w-full rounded-lg object-cover"
+                  />
+                )}
                 No seasons yet.
               </div>
             ) : (

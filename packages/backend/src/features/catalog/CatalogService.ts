@@ -14,6 +14,7 @@ import {
   type SetSkipRangesRequest,
   SkipRange,
   SubtitleTrack,
+  type UpdateAnimeRequest,
   Uuid,
   validateSkipRanges,
 } from "@anime-site/common";
@@ -60,9 +61,7 @@ export class CatalogService {
       seasonsByAnime.set(row.animeId, list);
     }
     return animeRows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      createdAt: row.createdAt,
+      ...mapAnime(row),
       seasons: seasonsByAnime.get(row.id) ?? [],
     }));
   }
@@ -140,6 +139,23 @@ export class CatalogService {
       .returning();
     if (!inserted) throw new Error("Failed to create anime");
     return mapAnime(inserted);
+  }
+
+  async updateAnime(animeId: Uuid, input: UpdateAnimeRequest): Promise<Anime> {
+    if (input.bannerMediaId) {
+      await this.requireMediaKind(input.bannerMediaId, "cover");
+    }
+
+    const [updated] = await this.db
+      .update(animeTable)
+      .set({
+        description: input.description?.trim() || null,
+        bannerMediaId: input.bannerMediaId,
+      })
+      .where(eq(animeTable.id, animeId))
+      .returning();
+    if (!updated) throw new AnimeNotFoundError({ id: animeId });
+    return mapAnime(updated);
   }
 
   async createSeason(input: CreateSeasonRequest): Promise<Season> {
@@ -298,8 +314,14 @@ export function mediaUrl(mediaId: Uuid): string {
   return `/api/media/${mediaId}`;
 }
 
-function mapAnime(row: DbAnime): Anime {
-  return { id: row.id, title: row.title, createdAt: row.createdAt };
+export function mapAnime(row: DbAnime): Anime {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    bannerImageUrl: row.bannerMediaId ? mediaUrl(row.bannerMediaId) : null,
+    createdAt: row.createdAt,
+  };
 }
 
 function mapSeason(row: DbSeason): Season {

@@ -8,6 +8,7 @@ import {
 import { inject, injectable } from "@needle-di/core";
 import { and, desc, eq } from "drizzle-orm";
 import type { OidcIdentity } from "@/features/auth/OidcIdentity";
+import { mapAnime } from "@/features/catalog/CatalogService";
 import { EpisodeNotFoundError } from "@/features/catalog/error/catalogErrors";
 import { animeTable } from "@/features/catalog/model/animeTable";
 import { episodeTable } from "@/features/catalog/model/episodeTable";
@@ -82,9 +83,7 @@ export class MembersService {
       .select({
         watchedAt: watchActivityTable.watchedAt,
         episodeId: episodeTable.id,
-        animeId: animeTable.id,
-        animeTitle: animeTable.title,
-        animeCreatedAt: animeTable.createdAt,
+        anime: animeTable,
       })
       .from(watchActivityTable)
       .innerJoin(
@@ -99,14 +98,10 @@ export class MembersService {
     const seenAnime = new Set<string>();
     const recent: RecentWatch[] = [];
     for (const row of rows) {
-      if (seenAnime.has(row.animeId)) continue;
-      seenAnime.add(row.animeId);
+      if (seenAnime.has(row.anime.id)) continue;
+      seenAnime.add(row.anime.id);
       recent.push({
-        anime: {
-          id: row.animeId,
-          title: row.animeTitle,
-          createdAt: row.animeCreatedAt,
-        },
+        anime: mapAnime(row.anime),
         latestEpisodeId: row.episodeId,
         lastWatchedAt: row.watchedAt,
       });

@@ -1,4 +1,5 @@
 import {
+  AnimeParams,
   catalogContract,
   CreateAnimeRequest,
   CreateEpisodeRequest,
@@ -8,6 +9,7 @@ import {
   HttpStatusCodes,
   SeasonParams,
   SetSkipRangesRequest,
+  UpdateAnimeRequest,
 } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
 import { Hono } from "hono";
@@ -48,6 +50,13 @@ export class CatalogApi {
       const request = v.parse(CreateAnimeRequest, await c.req.json());
       const created = await this.catalogService.createAnime(request);
       return c.json(created, HttpStatusCodes.CREATED);
+    });
+
+    router.patch(catalogContract.updateAnime.path, uploaderOnly, async (c) => {
+      const { animeId } = v.parse(AnimeParams, c.req.param());
+      const request = v.parse(UpdateAnimeRequest, await c.req.json());
+      const updated = await this.catalogService.updateAnime(animeId, request);
+      return c.json(updated, HttpStatusCodes.OK);
     });
 
     router.post(catalogContract.createSeason.path, uploaderOnly, async (c) => {

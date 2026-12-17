@@ -16,14 +16,12 @@ import { Episode } from "../domain/anime/Episode";
 import { Season } from "../domain/anime/Season";
 import { SkipRange, SkipRangeKind } from "../domain/anime/SkipRange";
 import { SubtitleTrack } from "../domain/anime/SubtitleTrack";
-import { JsDate } from "../domain/core/JsDate";
 import { Uuid } from "../domain/core/Uuid";
 import { NonEmptyString } from "./schemas";
 
 export const CatalogAnime = object({
-  id: Uuid,
+  ...Anime.entries,
   title: NonEmptyString,
-  createdAt: JsDate,
   seasons: array(Season),
 });
 
@@ -70,6 +68,17 @@ export const CreateAnimeRequest = object({
 });
 
 export type CreateAnimeRequest = InferOutput<typeof CreateAnimeRequest>;
+
+export const AnimeParams = object({
+  animeId: Uuid,
+});
+
+export const UpdateAnimeRequest = object({
+  description: Anime.entries.description,
+  bannerMediaId: optional(nullable(Uuid)),
+});
+
+export type UpdateAnimeRequest = InferOutput<typeof UpdateAnimeRequest>;
 
 export const CreateSeasonRequest = object({
   animeId: Uuid,
@@ -151,6 +160,13 @@ export const catalogContract = {
     method: "POST",
     path: "/anime",
     request: CreateAnimeRequest,
+    response: Anime,
+  },
+  updateAnime: {
+    method: "PATCH",
+    path: "/anime/:animeId",
+    params: AnimeParams,
+    request: UpdateAnimeRequest,
     response: Anime,
   },
   createSeason: {
