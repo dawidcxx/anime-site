@@ -5,6 +5,8 @@ import { membersApi, snatcherApi } from "@/lib/apis";
 import { toErrorMessage } from "@/lib/media";
 
 const activeLink = { className: "library-nav-active" };
+const snatcherLink =
+  "library-nav-link max-sm:min-h-11 max-sm:flex-1 max-sm:justify-center";
 
 export function AdminLayout() {
   const {
@@ -77,29 +79,33 @@ function AdminWorkspace() {
               Upload episode
             </Link>
             {snatcher && snatcher.state !== "disabled" && (
-              <>
+              <div
+                role="group"
+                aria-label="Snatcher"
+                className="flex items-center gap-1 max-sm:mt-1 max-sm:w-full max-sm:border-t max-sm:border-line max-sm:pt-1"
+              >
                 <Link
                   to="/snatcher/new"
-                  className="library-nav-link"
+                  className={snatcherLink}
                   activeProps={activeLink}
                 >
                   Snatcher
                 </Link>
                 <Link
                   to="/snatcher/jobs"
-                  className="library-nav-link"
+                  className={snatcherLink}
                   activeProps={activeLink}
                 >
                   Jobs
                 </Link>
                 <Link
                   to="/snatcher/seeding"
-                  className="library-nav-link"
+                  className={snatcherLink}
                   activeProps={activeLink}
                 >
                   Seeding
                 </Link>
-              </>
+              </div>
             )}
           </nav>
         </div>

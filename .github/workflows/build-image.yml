@@ -21,6 +21,8 @@ on:
       - ".github/workflows/build-image.yml"
       - ".dockerignore"
       - "docker/**"
+  schedule:
+    - cron: "0 4 * * 0" # Sundays at 04:00 UTC
   workflow_dispatch:
 
 env:
@@ -53,6 +55,8 @@ jobs:
         with:
           file: ./docker/Dockerfile
           context: .
+          pull: true
+          no-cache: ${{ github.event_name == 'schedule' }}
           push: true
           platforms: linux/amd64
           tags: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:latest
