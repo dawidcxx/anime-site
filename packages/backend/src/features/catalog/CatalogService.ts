@@ -15,6 +15,7 @@ import {
   SkipRange,
   SubtitleTrack,
   type UpdateAnimeRequest,
+  type UpdateEpisodeRequest,
   Uuid,
   validateSkipRanges,
 } from "@anime-site/common";
@@ -135,7 +136,7 @@ export class CatalogService {
     const title = input.title.trim();
     const [inserted] = await this.db
       .insert(animeTable)
-      .values({ title })
+      .values({ title, language: input.language })
       .returning();
     if (!inserted) throw new Error("Failed to create anime");
     return mapAnime(inserted);
@@ -149,7 +150,9 @@ export class CatalogService {
     const [updated] = await this.db
       .update(animeTable)
       .set({
+        title: input.title?.trim(),
         description: input.description?.trim() || null,
+        language: input.language,
         bannerMediaId: input.bannerMediaId,
       })
       .where(eq(animeTable.id, animeId))
@@ -225,6 +228,7 @@ export class CatalogService {
           seasonId: input.seasonId,
           episodeNumber: input.episodeNumber,
           title: input.title?.trim() || null,
+          audioLanguage: input.audioLanguage,
           videoMediaId: input.videoMediaId,
         })
         .returning();
@@ -239,6 +243,22 @@ export class CatalogService {
       }
       throw error;
     }
+  }
+
+  async updateEpisode(
+    episodeId: Uuid,
+    input: UpdateEpisodeRequest,
+  ): Promise<Episode> {
+    const [updated] = await this.db
+      .update(episodeTable)
+      .set({
+        title: input.title?.trim() || null,
+        audioLanguage: input.audioLanguage,
+      })
+      .where(eq(episodeTable.id, episodeId))
+      .returning();
+    if (!updated) throw new EpisodeNotFoundError({ id: episodeId });
+    return mapEpisode(updated);
   }
 
   async addSubtitleTrack(
@@ -329,6 +349,7 @@ export function mapAnime(row: DbAnime): Anime {
   return {
     id: row.id,
     title: row.title,
+    language: row.language,
     description: row.description,
     bannerImageUrl: row.bannerMediaId ? mediaUrl(row.bannerMediaId) : null,
     createdAt: row.createdAt,
@@ -353,6 +374,7 @@ function mapEpisode(row: DbEpisode): Episode {
     seasonId: row.seasonId,
     episodeNumber: row.episodeNumber,
     title: row.title,
+    audioLanguage: row.audioLanguage,
     videoUrl: mediaUrl(row.videoMediaId),
     createdAt: row.createdAt,
   };

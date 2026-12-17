@@ -404,7 +404,7 @@ export function SnatcherNewPage() {
                     <p className="text-xs text-muted">
                       No anime registered yet.{" "}
                       <Link
-                        to="/register"
+                         to="/admin/register"
                         search={registerSearch}
                         className="font-semibold text-primary underline"
                       >
@@ -417,7 +417,7 @@ export function SnatcherNewPage() {
                     <p className="text-xs text-warning">
                       {selectedAnime.title} has no seasons yet.{" "}
                       <Link
-                        to="/register"
+                         to="/admin/register"
                         search={{ ...registerSearch, animeId: selectedAnime.id }}
                         className="font-semibold underline"
                       >

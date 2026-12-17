@@ -14,7 +14,7 @@ type VideoPlayerProps = {
   videoUrl: string;
   subtitles: SubtitleTrack[];
   skipRanges: SkipRange[];
-  onPlaybackStart: () => void;
+  onPlaybackStart?: () => void;
   onDuration?: (durationSeconds: number) => void;
 };
 

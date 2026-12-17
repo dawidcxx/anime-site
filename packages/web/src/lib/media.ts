@@ -1,3 +1,24 @@
+import { type SkipRangeInput, skipRangeLabel } from "@anime-site/common";
+
+export function parseSkipRange(
+  kind: SkipRangeInput["kind"],
+  startText: string,
+  endText: string,
+): SkipRangeInput | null {
+  const startTrim = startText.trim();
+  const endTrim = endText.trim();
+  if (!startTrim && !endTrim) return null;
+  if (!startTrim || !endTrim) {
+    throw new Error(`${skipRangeLabel(kind)} needs both start and end times.`);
+  }
+  const startSeconds = Number(startTrim);
+  const endSeconds = Number(endTrim);
+  if (!Number.isFinite(startSeconds) || !Number.isFinite(endSeconds)) {
+    throw new Error(`${skipRangeLabel(kind)} times must be numbers.`);
+  }
+  return { kind, startSeconds, endSeconds };
+}
+
 export function readMediaDuration(file: File): Promise<number | undefined> {
   if (typeof document === "undefined") return Promise.resolve(undefined);
   return new Promise((resolve) => {

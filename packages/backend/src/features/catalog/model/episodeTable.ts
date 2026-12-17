@@ -1,4 +1,4 @@
-import { Uuid } from "@anime-site/common";
+import { type AnimeLanguage, Uuid } from "@anime-site/common";
 import * as sql from "drizzle-orm/pg-core";
 import { mediaFileTable } from "@/features/media/model/mediaFileTable";
 import { seasonTable } from "./seasonTable";
@@ -15,6 +15,7 @@ export const episodeTable = sql.pgTable(
       .references(() => seasonTable.id, { onDelete: "cascade" }),
     episodeNumber: sql.integer("episode_number").notNull(),
     title: sql.text("title"),
+    audioLanguage: sql.text("audio_language").$type<AnimeLanguage>(),
     videoMediaId: sql
       .uuid("video_media_id")
       .notNull()

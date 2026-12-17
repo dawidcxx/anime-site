@@ -1,21 +1,23 @@
 import {
+  type AnimeLanguage,
   type SkipRangeInput,
   skipRangeLabel,
   uuidFromString,
+  type Uuid,
   validateSkipRanges,
 } from "@anime-site/common";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { mutate } from "swr";
+import { AudioLanguageSelect } from "@/components/AnimeLanguageSelect";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { Input, Textarea } from "@/components/ui/Inputs";
+import { Input } from "@/components/ui/Inputs";
+import { Select } from "@/components/ui/Select";
 import { useLoading } from "@/hooks/useLoading";
-import { catalogApi, membersApi } from "@/lib/apis";
-import { readMediaDuration, toErrorMessage } from "@/lib/media";
+import { catalogApi } from "@/lib/apis";
+import { parseSkipRange, readMediaDuration, toErrorMessage } from "@/lib/media";
 import { uploadFile } from "@/lib/upload";
-
-const NEW_OPTION = "__new__";
 
 type SubtitleRow = {
   id: number;
@@ -24,30 +26,22 @@ type SubtitleRow = {
   file: File | null;
 };
 
-export function UploadPage() {
+export function UploadPage({ initialSeasonId }: { initialSeasonId?: string }) {
   const navigate = useNavigate();
   const {
     data: catalog,
     error: catalogError,
     isLoading: catalogLoading,
-    reload: reloadCatalog,
   } = useLoading("catalog", () => catalogApi.list());
-  const {
-    data: me,
-    error: meError,
-    isLoading: meLoading,
-  } = useLoading("me", () => membersApi.me());
-
-  const [animeChoice, setAnimeChoice] = useState(NEW_OPTION);
-  const [newAnimeTitle, setNewAnimeTitle] = useState("");
-  const [seasonChoice, setSeasonChoice] = useState(NEW_OPTION);
-  const [seasonNumber, setSeasonNumber] = useState("1");
-  const [seasonDisplayTitle, setSeasonDisplayTitle] = useState("");
-  const [seasonDescription, setSeasonDescription] = useState("");
-  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [animeChoice, setAnimeChoice] = useState<string>();
+  const [seasonChoice, setSeasonChoice] = useState(initialSeasonId ?? "");
+  const [audioLanguage, setAudioLanguage] = useState<AnimeLanguage | null>(
+    null,
+  );
   const [episodeNumber, setEpisodeNumber] = useState("1");
   const [episodeTitle, setEpisodeTitle] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const uploadedVideoId = useRef<Uuid | null>(null);
   const [subtitleRows, setSubtitleRows] = useState<SubtitleRow[]>([]);
   const nextSubtitleId = useRef(1);
   const [openingStart, setOpeningStart] = useState("");
@@ -62,26 +56,21 @@ export function UploadPage() {
     null,
   );
 
-  const createdAnimeIdRef = useRef<string | null>(null);
-  const createdSeasonIdRef = useRef<string | null>(null);
-  const createdCoverMediaIdRef = useRef<string | null>(null);
-
-  const animeList = catalog?.anime ?? [];
-  const selectedAnime = animeList.find((entry) => entry.id === animeChoice);
-  const creatingAnime = animeChoice === NEW_OPTION;
-  const creatingSeason = creatingAnime || seasonChoice === NEW_OPTION;
+  const animeList =
+    catalog?.anime.filter((anime) => anime.seasons.length > 0) ?? [];
+  const selectedAnime = animeList.find((anime) =>
+    animeChoice === undefined
+      ? anime.seasons.some((season) => season.id === initialSeasonId)
+      : anime.id === animeChoice,
+  );
+  const selectedSeason = selectedAnime?.seasons.find(
+    (season) => season.id === seasonChoice,
+  );
 
   const onAnimeChange = (value: string) => {
     setAnimeChoice(value);
-    createdAnimeIdRef.current = null;
-    createdSeasonIdRef.current = null;
-    createdCoverMediaIdRef.current = null;
-    if (value === NEW_OPTION) {
-      setSeasonChoice(NEW_OPTION);
-    } else {
-      const found = animeList.find((entry) => entry.id === value);
-      setSeasonChoice(found?.seasons[0]?.id ?? NEW_OPTION);
-    }
+    const anime = animeList.find((entry) => entry.id === value);
+    setSeasonChoice(anime?.seasons.length === 1 ? anime.seasons[0].id : "");
   };
 
   const addSubtitleRow = () => {
@@ -109,27 +98,19 @@ export function UploadPage() {
     setError(null);
     setStatus(null);
     setProgress(null);
-    if (!me?.isUploader) {
-      setError("Only the configured uploader can add episodes.");
+    if (!selectedSeason) {
+      setError("Choose an existing anime and season.");
       return;
     }
 
     setSubmitting(true);
     let published = false;
     try {
-      if (creatingAnime && !newAnimeTitle.trim()) {
-        throw new Error("Enter a title for the new anime.");
-      }
-      if (creatingSeason) {
-        if (!coverFile)
-          throw new Error("Choose a cover image for the new season.");
-        if (!seasonDescription.trim()) {
-          throw new Error("Enter a description for the new season.");
-        }
-        parsePositiveInt(seasonNumber, "season number");
-      }
       if (!videoFile) throw new Error("Choose an MP4 file for the episode.");
-      parsePositiveInt(episodeNumber, "episode number");
+      const parsedEpisodeNumber = parsePositiveInt(
+        episodeNumber,
+        "episode number",
+      );
       for (const row of subtitleRows) {
         if (!row.languageTag.trim() || !row.label.trim() || !row.file) {
           throw new Error(
@@ -139,9 +120,9 @@ export function UploadPage() {
       }
 
       const ranges: SkipRangeInput[] = [];
-      const openingRange = buildRange("opening", openingStart, openingEnd);
+      const openingRange = parseSkipRange("opening", openingStart, openingEnd);
       if (openingRange) ranges.push(openingRange);
-      const endingRange = buildRange("ending", endingStart, endingEnd);
+      const endingRange = parseSkipRange("ending", endingStart, endingEnd);
       if (endingRange) ranges.push(endingRange);
 
       setStatus("Checking episode details…");
@@ -151,65 +132,31 @@ export function UploadPage() {
       const rangeError = validateSkipRanges(ranges, durationSeconds);
       if (rangeError) throw new Error(rangeError);
 
-      let animeId = creatingAnime ? createdAnimeIdRef.current : animeChoice;
-      if (!animeId) {
-        setStatus("Creating anime…");
-        const createdAnime = await catalogApi.createAnime({
-          body: { title: newAnimeTitle.trim() },
-        });
-        animeId = createdAnime.id;
-        createdAnimeIdRef.current = animeId;
+      if (!uploadedVideoId.current) {
+        setStatus("Uploading episode video…");
+        setProgress(0);
+        const uploaded = await uploadFile(videoFile, "video", (done, total) =>
+          setProgress(Math.round((done / total) * 100)),
+        );
+        uploadedVideoId.current = uploaded.mediaId;
       }
-
-      let seasonId = creatingSeason ? createdSeasonIdRef.current : seasonChoice;
-      if (!seasonId) {
-        let coverMediaId = createdCoverMediaIdRef.current;
-        if (!coverMediaId) {
-          setStatus("Uploading cover image…");
-          const cover = await uploadFile(coverFile!, "cover", (done, total) =>
-            setProgress(Math.round((done / total) * 100)),
-          );
-          coverMediaId = cover.mediaId;
-          createdCoverMediaIdRef.current = coverMediaId;
-        }
-        setStatus("Creating season…");
-        setProgress(null);
-        const createdSeason = await catalogApi.createSeason({
-          body: {
-            animeId: uuidFromString(animeId),
-            seasonNumber: parsePositiveInt(seasonNumber, "season number"),
-            displayTitle: seasonDisplayTitle.trim() || null,
-            description: seasonDescription.trim(),
-            coverMediaId: uuidFromString(coverMediaId),
-          },
-        });
-        seasonId = createdSeason.id;
-        createdSeasonIdRef.current = seasonId;
-        await reloadCatalog();
-      }
-
-      setStatus("Uploading episode video…");
-      setProgress(0);
-      const uploadedVideo = await uploadFile(
-        videoFile,
-        "video",
-        (done, total) => setProgress(Math.round((done / total) * 100)),
-      );
 
       setStatus("Creating episode…");
       setProgress(null);
       const episode = await catalogApi.createEpisode({
         body: {
-          seasonId: uuidFromString(seasonId),
-          episodeNumber: parsePositiveInt(episodeNumber, "episode number"),
+          seasonId: selectedSeason.id,
+          episodeNumber: parsedEpisodeNumber,
           title: episodeTitle.trim() || null,
-          videoMediaId: uuidFromString(uploadedVideo.mediaId),
+          audioLanguage,
+          videoMediaId: uploadedVideoId.current,
         },
       });
       published = true;
       setPublishedEpisodeId(episode.id);
-      void mutate(`season:${seasonId}`, undefined, { revalidate: true });
-      void reloadCatalog();
+      void mutate(`season:${selectedSeason.id}`, undefined, {
+        revalidate: true,
+      });
 
       for (const row of subtitleRows) {
         setStatus(`Uploading subtitle ${row.label.trim()}…`);
@@ -237,7 +184,7 @@ export function UploadPage() {
 
       setStatus("Episode added.");
       navigate({
-        to: "/episodes/$episodeId",
+        to: "/admin/episodes/$episodeId",
         params: { episodeId: episode.id },
       });
     } catch (err) {
@@ -257,20 +204,8 @@ export function UploadPage() {
     <main className="mx-auto w-full min-w-0 max-w-3xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12">
       <h1 className="text-3xl font-semibold">Upload episode</h1>
       <p className="mt-2 text-sm text-muted">
-        Choose an MP4, then pick where it belongs in the library.
+        Add an MP4 to an existing anime and season.
       </p>
-
-      {meError && (
-        <Alert variant="danger" className="mt-5" role="alert">
-          {toErrorMessage(meError, "Failed to check uploader access")}
-        </Alert>
-      )}
-      {meLoading && <p className="mt-5 text-sm text-muted">Checking access…</p>}
-      {me && !me.isUploader && (
-        <Alert variant="danger" className="mt-5" role="alert">
-          Only the configured uploader can add or edit catalog entries.
-        </Alert>
-      )}
 
       {catalogError && (
         <Alert variant="danger" className="mt-5" role="alert">
@@ -278,178 +213,83 @@ export function UploadPage() {
         </Alert>
       )}
 
-      {me?.isUploader && (
+      {catalogLoading && (
+        <p className="mt-5 text-sm text-muted">Loading catalog…</p>
+      )}
+      {catalog && animeList.length === 0 && (
+        <Alert className="mt-5">
+          Add a season in the{" "}
+          <Link to="/admin" className="underline">
+            library manager
+          </Link>{" "}
+          before uploading an episode.
+        </Alert>
+      )}
+      {animeList.length > 0 && (
         <form className="mt-6" onSubmit={onSubmit}>
           <fieldset
             disabled={submitting || publishedEpisodeId !== null}
             className="min-w-0 space-y-5"
           >
-            <section className="grid gap-3 rounded-2xl border border-primary/30 bg-surface p-5">
-              <label htmlFor="episode-video" className="text-lg font-semibold">
-                Episode video
-              </label>
-              <Input
-                id="episode-video"
-                type="file"
-                accept="video/mp4,.mp4"
-                aria-describedby="episode-video-help"
-                onChange={(event) =>
-                  setVideoFile(event.target.files?.[0] ?? null)
-                }
-              />
-              <p id="episode-video-help" className="text-xs text-muted">
-                {videoFile
-                  ? `${(videoFile.size / (1024 * 1024)).toFixed(2)} MB`
-                  : "Choose a browser-compatible MP4 (H.264 recommended)."}
-              </p>
-            </section>
             <section className="space-y-4 rounded-2xl border border-line bg-surface p-5">
               <h2 className="text-lg font-semibold">Anime and season</h2>
-              {catalogLoading && (
-                <p className="text-sm text-muted">Loading catalog…</p>
-              )}
               <div className="grid gap-2">
                 <label htmlFor="anime-choice" className="text-sm font-medium">
                   Anime
                 </label>
-                <select
+                <Select
                   id="anime-choice"
-                  value={animeChoice}
+                  value={selectedAnime?.id ?? ""}
                   onChange={(event) => onAnimeChange(event.target.value)}
-                  className="min-h-10 rounded-md border border-control bg-background px-3 py-2 text-sm text-foreground"
+                  required
                 >
-                  <option value={NEW_OPTION}>Create new anime…</option>
+                  <option value="">Choose an anime</option>
                   {animeList.map((entry) => (
                     <option key={entry.id} value={entry.id}>
                       {entry.title}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
-
-              {creatingAnime && (
-                <div className="grid gap-2">
-                  <label
-                    htmlFor="new-anime-title"
-                    className="text-sm font-medium"
-                  >
-                    New anime title
-                  </label>
-                  <Input
-                    id="new-anime-title"
-                    value={newAnimeTitle}
-                    onChange={(event) => setNewAnimeTitle(event.target.value)}
-                    placeholder="e.g. Frieren"
-                  />
-                </div>
-              )}
-
-              {!creatingAnime && (
-                <div className="grid gap-2">
-                  <label
-                    htmlFor="season-choice"
-                    className="text-sm font-medium"
-                  >
-                    Season
-                  </label>
-                  <select
-                    id="season-choice"
-                    value={seasonChoice}
-                    onChange={(event) => {
-                      setSeasonChoice(event.target.value);
-                      createdSeasonIdRef.current = null;
-                      createdCoverMediaIdRef.current = null;
-                    }}
-                    className="min-h-10 rounded-md border border-control bg-background px-3 py-2 text-sm text-foreground"
-                  >
-                    <option value={NEW_OPTION}>Create new season…</option>
-                    {selectedAnime?.seasons.map((season) => (
-                      <option key={season.id} value={season.id}>
-                        Season {season.seasonNumber}
-                        {season.displayTitle ? ` — ${season.displayTitle}` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {creatingSeason && (
-                <div className="grid gap-4 rounded-xl border border-line bg-background/40 p-4">
-                  <h3 className="text-sm font-semibold">New season details</h3>
-                  <div className="grid gap-2">
-                    <label
-                      htmlFor="season-number"
-                      className="text-sm font-medium"
-                    >
-                      Season number
-                    </label>
-                    <Input
-                      id="season-number"
-                      type="number"
-                      min={1}
-                      step={1}
-                      value={seasonNumber}
-                      onChange={(event) => setSeasonNumber(event.target.value)}
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <label
-                      htmlFor="season-display-title"
-                      className="text-sm font-medium"
-                    >
-                      Display title (optional)
-                    </label>
-                    <Input
-                      id="season-display-title"
-                      value={seasonDisplayTitle}
-                      onChange={(event) =>
-                        setSeasonDisplayTitle(event.target.value)
-                      }
-                      placeholder="e.g. The Journey's End"
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <label
-                      htmlFor="season-description"
-                      className="text-sm font-medium"
-                    >
-                      Description
-                    </label>
-                    <Textarea
-                      id="season-description"
-                      value={seasonDescription}
-                      onChange={(event) =>
-                        setSeasonDescription(event.target.value)
-                      }
-                      placeholder="A short description of this season."
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <label
-                      htmlFor="season-cover"
-                      className="text-sm font-medium"
-                    >
-                      Cover image
-                    </label>
-                    <Input
-                      id="season-cover"
-                      type="file"
-                      accept="image/*"
-                      onChange={(event) => {
-                        setCoverFile(event.target.files?.[0] ?? null);
-                        createdCoverMediaIdRef.current = null;
-                      }}
-                    />
-                    {coverFile && (
-                      <p className="text-xs text-muted">{coverFile.name}</p>
-                    )}
-                  </div>
-                </div>
-              )}
+              <label className="grid gap-2 text-sm font-medium">
+                Season
+                <Select
+                  value={selectedSeason?.id ?? ""}
+                  disabled={!selectedAnime}
+                  required
+                  onChange={(event) => setSeasonChoice(event.target.value)}
+                >
+                  <option value="">Choose a season</option>
+                  {selectedAnime?.seasons.map((season) => (
+                    <option key={season.id} value={season.id}>
+                      Season {season.seasonNumber}
+                      {season.displayTitle ? ` — ${season.displayTitle}` : ""}
+                    </option>
+                  ))}
+                </Select>
+              </label>
             </section>
 
             <section className="space-y-4 rounded-2xl border border-line bg-surface p-5">
-              <h2 className="text-lg font-semibold">Episode</h2>
+              <h2 className="text-lg font-semibold">Episode details</h2>
+              <label className="grid gap-2 text-sm font-medium">
+                Episode video
+                <Input
+                  type="file"
+                  accept="video/mp4,.mp4"
+                  aria-describedby="episode-video-help"
+                  onChange={(event) => {
+                    setVideoFile(event.target.files?.[0] ?? null);
+                    uploadedVideoId.current = null;
+                  }}
+                  required
+                />
+              </label>
+              <p id="episode-video-help" className="text-xs text-muted">
+                {videoFile
+                  ? `${(videoFile.size / (1024 * 1024)).toFixed(2)} MB`
+                  : "Choose a browser-compatible MP4 (H.264 recommended)."}
+              </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="grid gap-2">
                   <label
@@ -482,6 +322,13 @@ export function UploadPage() {
                   />
                 </div>
               </div>
+              {selectedAnime && (
+                <AudioLanguageSelect
+                  value={audioLanguage}
+                  seriesLanguage={selectedAnime.language}
+                  onChange={setAudioLanguage}
+                />
+              )}
             </section>
 
             <details className="rounded-2xl border border-line bg-surface">
@@ -659,7 +506,7 @@ export function UploadPage() {
             )}
             {publishedEpisodeId && error ? (
               <Link
-                to="/episodes/$episodeId"
+                to="/admin/episodes/$episodeId"
                 params={{ episodeId: publishedEpisodeId }}
                 className="text-sm font-semibold text-primary underline"
               >
@@ -668,7 +515,9 @@ export function UploadPage() {
             ) : (
               <Button
                 type="submit"
-                disabled={submitting || publishedEpisodeId !== null}
+                disabled={
+                  !selectedSeason || submitting || publishedEpisodeId !== null
+                }
               >
                 {submitting ? "Uploading…" : "Upload episode"}
               </Button>
@@ -686,23 +535,4 @@ function parsePositiveInt(value: string, label: string): number {
     throw new Error(`Enter a ${label} of 1 or higher.`);
   }
   return parsed;
-}
-
-function buildRange(
-  kind: "opening" | "ending",
-  startText: string,
-  endText: string,
-): SkipRangeInput | null {
-  const startTrim = startText.trim();
-  const endTrim = endText.trim();
-  if (!startTrim && !endTrim) return null;
-  if (!startTrim || !endTrim) {
-    throw new Error(`${skipRangeLabel(kind)} needs both start and end times.`);
-  }
-  const startSeconds = Number(startTrim);
-  const endSeconds = Number(endTrim);
-  if (!Number.isFinite(startSeconds) || !Number.isFinite(endSeconds)) {
-    throw new Error(`${skipRangeLabel(kind)} times must be numbers.`);
-  }
-  return { kind, startSeconds, endSeconds };
 }

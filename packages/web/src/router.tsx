@@ -4,7 +4,12 @@ import {
   createRouter,
   Link,
 } from "@tanstack/react-router";
+import { AdminLayout } from "./components/AdminLayout";
 import { LibraryLayout } from "./components/LibraryLayout";
+import { AdminAnimePage } from "./routes/AdminAnimePage";
+import { AdminEpisodePage } from "./routes/AdminEpisodePage";
+import { AdminLibraryPage } from "./routes/AdminLibraryPage";
+import { AdminSeasonPage } from "./routes/AdminSeasonPage";
 import { CatalogPage } from "./routes/CatalogPage";
 import { Components, Compositions, DesignPage } from "./routes/DesignPage";
 import { EpisodePage } from "./routes/EpisodePage";
@@ -67,46 +72,110 @@ const profileRoute = createRoute({
   },
 });
 
-const uploadRoute = createRoute({
+const adminGroup = createRoute({
   getParentRoute: () => libraryRoute,
+  id: "admin-tools",
+  component: AdminLayout,
+});
+
+const adminRoute = createRoute({
+  getParentRoute: () => adminGroup,
+  path: "admin",
+  component: AdminLibraryPage,
+});
+
+const adminAnimeRoute = createRoute({
+  getParentRoute: () => adminGroup,
+  path: "admin/anime/$animeId",
+  component: function AdminAnimeRoute() {
+    const { animeId } = adminAnimeRoute.useParams();
+    return <AdminAnimePage animeId={animeId} />;
+  },
+});
+
+const adminSeasonRoute = createRoute({
+  getParentRoute: () => adminGroup,
+  path: "admin/seasons/$seasonId",
+  component: function AdminSeasonRoute() {
+    const { seasonId } = adminSeasonRoute.useParams();
+    return <AdminSeasonPage seasonId={seasonId} />;
+  },
+});
+
+const adminEpisodeRoute = createRoute({
+  getParentRoute: () => adminGroup,
+  path: "admin/episodes/$episodeId",
+  component: function AdminEpisodeRoute() {
+    const { episodeId } = adminEpisodeRoute.useParams();
+    return <AdminEpisodePage key={episodeId} episodeId={episodeId} />;
+  },
+});
+
+function uploadSearch(search: Record<string, unknown>): { seasonId?: string } {
+  return {
+    seasonId: typeof search.seasonId === "string" ? search.seasonId : undefined,
+  };
+}
+
+const uploadRoute = createRoute({
+  getParentRoute: () => adminGroup,
+  path: "admin/upload",
+  validateSearch: uploadSearch,
+  component: function UploadRoute() {
+    const { seasonId } = uploadRoute.useSearch();
+    return <UploadPage key={seasonId} initialSeasonId={seasonId} />;
+  },
+});
+
+function registerSearch(search: Record<string, unknown>): {
+  animeId?: string;
+  returnTo?: string;
+  release?: string;
+} {
+  return {
+    animeId: typeof search.animeId === "string" ? search.animeId : undefined,
+    returnTo: typeof search.returnTo === "string" ? search.returnTo : undefined,
+    release: typeof search.release === "string" ? search.release : undefined,
+  };
+}
+
+const registerRoute = createRoute({
+  getParentRoute: () => adminGroup,
+  path: "admin/register",
+  validateSearch: registerSearch,
+  component: RegisterAnimePage,
+});
+
+const legacyUploadRoute = createRoute({
+  getParentRoute: () => adminGroup,
   path: "upload",
   component: UploadPage,
 });
 
-const registerRoute = createRoute({
-  getParentRoute: () => libraryRoute,
+const legacyRegisterRoute = createRoute({
+  getParentRoute: () => adminGroup,
   path: "register",
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { animeId?: string; returnTo?: string; release?: string } => ({
-    animeId:
-      typeof search.animeId === "string" ? search.animeId : undefined,
-    returnTo:
-      typeof search.returnTo === "string" ? search.returnTo : undefined,
-    release:
-      typeof search.release === "string" ? search.release : undefined,
-  }),
+  validateSearch: registerSearch,
   component: RegisterAnimePage,
 });
 
 const snatcherNewRoute = createRoute({
-  getParentRoute: () => libraryRoute,
+  getParentRoute: () => adminGroup,
   path: "snatcher/new",
   validateSearch: (search: Record<string, unknown>): { release?: string } => ({
-    release:
-      typeof search.release === "string" ? search.release : undefined,
+    release: typeof search.release === "string" ? search.release : undefined,
   }),
   component: SnatcherNewPage,
 });
 
 const snatcherJobsRoute = createRoute({
-  getParentRoute: () => libraryRoute,
+  getParentRoute: () => adminGroup,
   path: "snatcher/jobs",
   component: SnatcherJobsPage,
 });
 
 const snatcherJobRoute = createRoute({
-  getParentRoute: () => libraryRoute,
+  getParentRoute: () => adminGroup,
   path: "snatcher/jobs/$jobId",
   component: function SnatcherJobRoute() {
     const { jobId } = snatcherJobRoute.useParams();
@@ -115,7 +184,7 @@ const snatcherJobRoute = createRoute({
 });
 
 const snatcherSeedingRoute = createRoute({
-  getParentRoute: () => libraryRoute,
+  getParentRoute: () => adminGroup,
   path: "snatcher/seeding",
   component: SnatcherSeedingPage,
 });
@@ -150,12 +219,20 @@ const routeTree = rootRoute.addChildren([
     seasonRoute,
     episodeRoute,
     profileRoute,
-    uploadRoute,
-    registerRoute,
-    snatcherNewRoute,
-    snatcherJobsRoute,
-    snatcherJobRoute,
-    snatcherSeedingRoute,
+    adminGroup.addChildren([
+      adminRoute,
+      adminAnimeRoute,
+      adminSeasonRoute,
+      adminEpisodeRoute,
+      uploadRoute,
+      registerRoute,
+      legacyUploadRoute,
+      legacyRegisterRoute,
+      snatcherNewRoute,
+      snatcherJobsRoute,
+      snatcherJobRoute,
+      snatcherSeedingRoute,
+    ]),
   ]),
   designRoute.addChildren([
     designIndexRoute,

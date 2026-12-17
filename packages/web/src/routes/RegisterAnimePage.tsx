@@ -1,17 +1,20 @@
-import { uuidFromString } from "@anime-site/common";
+import {
+  type AnimeLanguage,
+  DEFAULT_ANIME_LANGUAGE,
+  uuidFromString,
+} from "@anime-site/common";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { mutate } from "swr";
+import { AnimeLanguageSelect } from "@/components/AnimeLanguageSelect";
 import { Alert } from "@/components/ui/Alert";
-import { Button, buttonClasses } from "@/components/ui/Button";
+import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/Inputs";
 import { useLoading } from "@/hooks/useLoading";
-import { catalogApi, membersApi } from "@/lib/apis";
+import { catalogApi } from "@/lib/apis";
 import { toErrorMessage } from "@/lib/media";
 import { uploadFile } from "@/lib/upload";
 
 export function RegisterAnimePage() {
-  const navigate = useNavigate();
   const search = useSearch({ strict: false }) as {
     animeId?: unknown;
     returnTo?: unknown;
@@ -23,11 +26,23 @@ export function RegisterAnimePage() {
   const returnRelease =
     typeof search.release === "string" ? search.release : undefined;
 
-  const {
-    data: me,
-    error: meError,
-    isLoading: meLoading,
-  } = useLoading("me", () => membersApi.me());
+  return (
+    <RegisterAnimeForm
+      key={existingAnimeId ?? "new"}
+      existingAnimeId={existingAnimeId}
+      returnRelease={returnToSnatcher ? returnRelease : undefined}
+    />
+  );
+}
+
+function RegisterAnimeForm({
+  existingAnimeId,
+  returnRelease,
+}: {
+  existingAnimeId?: string;
+  returnRelease?: string;
+}) {
+  const navigate = useNavigate();
   const {
     data: catalog,
     error: catalogError,
@@ -39,7 +54,11 @@ export function RegisterAnimePage() {
     ? catalog?.anime.find((item) => item.id === existingAnimeId)
     : undefined;
   const [newAnimeTitle, setNewAnimeTitle] = useState("");
-  const [addSeason, setAddSeason] = useState(true);
+  const [newAnimeLanguage, setNewAnimeLanguage] = useState<AnimeLanguage>(
+    DEFAULT_ANIME_LANGUAGE,
+  );
+  const [includeFirstSeason, setIncludeFirstSeason] = useState(true);
+  const addSeason = Boolean(existingAnimeId) || includeFirstSeason;
   const [seasonNumber, setSeasonNumber] = useState("1");
   const [seasonDisplayTitle, setSeasonDisplayTitle] = useState("");
   const [seasonDescription, setSeasonDescription] = useState("");
@@ -48,7 +67,7 @@ export function RegisterAnimePage() {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const createdAnimeIdRef = useRef<string | null>(null);
+  const [createdAnimeId, setCreatedAnimeId] = useState<string | null>(null);
   const createdCoverMediaIdRef = useRef<string | null>(null);
   const defaultsAppliedRef = useRef(false);
 
@@ -62,7 +81,6 @@ export function RegisterAnimePage() {
           0,
         ) + 1;
       setSeasonNumber(String(nextNumber));
-      setAddSeason(true);
     }
   }, [selectedAnime]);
 
@@ -80,18 +98,14 @@ export function RegisterAnimePage() {
     setError(null);
     setStatus(null);
     setProgress(null);
-    if (!me?.isUploader) {
-      setError("Only the configured uploader can register catalog entries.");
-      return;
-    }
-    if (missingExistingAnime) {
+    if (isAddSeasonMode && !selectedAnime) {
       setError("The selected anime could not be found.");
       return;
     }
     setSubmitting(true);
     let createdSeasonId: string | null = null;
     try {
-      if (!existingAnimeId && !createdAnimeIdRef.current) {
+      if (!existingAnimeId && !createdAnimeId) {
         if (!newAnimeTitle.trim()) {
           throw new Error("Enter a title for the anime.");
         }
@@ -109,14 +123,14 @@ export function RegisterAnimePage() {
         }
       }
 
-      let animeId = existingAnimeId ?? createdAnimeIdRef.current;
+      let animeId = existingAnimeId ?? createdAnimeId;
       if (!animeId) {
         setStatus("Creating anime…");
         const created = await catalogApi.createAnime({
-          body: { title: newAnimeTitle.trim() },
+          body: { title: newAnimeTitle.trim(), language: newAnimeLanguage },
         });
         animeId = created.id;
-        createdAnimeIdRef.current = animeId;
+        setCreatedAnimeId(animeId);
       }
 
       if (addSeason) {
@@ -147,19 +161,18 @@ export function RegisterAnimePage() {
       }
 
       await reloadCatalog();
-      void mutate("catalog");
-      if (returnToSnatcher && returnRelease) {
+      if (returnRelease) {
         navigate({
           to: "/snatcher/new",
           search: { release: returnRelease },
         });
       } else if (createdSeasonId) {
         navigate({
-          to: "/seasons/$seasonId",
+          to: "/admin/seasons/$seasonId",
           params: { seasonId: createdSeasonId },
         });
       } else {
-        navigate({ to: "/" });
+        navigate({ to: "/admin/anime/$animeId", params: { animeId } });
       }
     } catch (err) {
       setError(toErrorMessage(err, "Failed to save the catalog entry"));
@@ -172,9 +185,19 @@ export function RegisterAnimePage() {
 
   return (
     <main className="mx-auto w-full min-w-0 max-w-2xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12">
-      <Link to="/" className="text-sm text-muted hover:text-foreground">
-        ← Back to catalog
-      </Link>
+      {selectedAnime ? (
+        <Link
+          to="/admin/anime/$animeId"
+          params={{ animeId: selectedAnime.id }}
+          className="text-sm text-muted hover:text-foreground"
+        >
+          ← {selectedAnime.title}
+        </Link>
+      ) : (
+        <Link to="/admin" className="text-sm text-muted hover:text-foreground">
+          ← Manage library
+        </Link>
+      )}
       <h1 className="mt-3 text-3xl font-semibold">
         {isAddSeasonMode && selectedAnime
           ? `Add season to ${selectedAnime.title}`
@@ -186,16 +209,8 @@ export function RegisterAnimePage() {
           : "Add an anime to the catalog, optionally with its first season. Episodes can be uploaded or snatched later."}
       </p>
 
-      {meError && (
-        <Alert variant="danger" className="mt-5" role="alert">
-          {toErrorMessage(meError, "Failed to check uploader access")}
-        </Alert>
-      )}
-      {meLoading && <p className="mt-5 text-sm text-muted">Checking access…</p>}
-      {me && !me.isUploader && (
-        <Alert variant="danger" className="mt-5" role="alert">
-          Only the configured uploader can register catalog entries.
-        </Alert>
+      {isAddSeasonMode && catalogLoading && (
+        <p className="mt-5 text-sm text-muted">Loading series…</p>
       )}
       {catalogError && (
         <Alert variant="danger" className="mt-5" role="alert">
@@ -205,14 +220,14 @@ export function RegisterAnimePage() {
       {missingExistingAnime && (
         <Alert variant="danger" className="mt-5" role="alert">
           The selected anime no longer exists.{" "}
-          <Link to="/" className="font-semibold underline">
-            Return to the catalog
+          <Link to="/admin" className="font-semibold underline">
+            Return to the library manager
           </Link>
           .
         </Alert>
       )}
 
-      {me?.isUploader && !missingExistingAnime && (
+      {(!isAddSeasonMode || selectedAnime) && (
         <form className="mt-6 space-y-4" onSubmit={onSubmit}>
           <fieldset
             disabled={submitting}
@@ -220,44 +235,37 @@ export function RegisterAnimePage() {
           >
             {!isAddSeasonMode && (
               <div className="grid gap-2">
-                <label htmlFor="new-anime-title" className="text-sm font-medium">
+                <label
+                  htmlFor="new-anime-title"
+                  className="text-sm font-medium"
+                >
                   Anime title
                 </label>
                 <Input
                   id="new-anime-title"
                   value={newAnimeTitle}
-                  onChange={(event) => {
-                    setNewAnimeTitle(event.target.value);
-                    createdAnimeIdRef.current = null;
-                  }}
+                  onChange={(event) => setNewAnimeTitle(event.target.value)}
+                  disabled={createdAnimeId !== null}
                   placeholder="e.g. Frieren"
                 />
               </div>
             )}
+            {!isAddSeasonMode && (
+              <AnimeLanguageSelect
+                value={newAnimeLanguage}
+                onChange={setNewAnimeLanguage}
+                disabled={createdAnimeId !== null}
+              />
+            )}
 
-            {isAddSeasonMode ? (
+            {!isAddSeasonMode && (
               <label className="flex items-start gap-3 rounded-xl border border-line bg-background/40 p-4 text-sm">
                 <input
                   type="checkbox"
-                  checked={addSeason}
-                  onChange={(event) => setAddSeason(event.target.checked)}
-                  className="mt-0.5 size-4 accent-primary"
-                />
-                <span>
-                  <span className="block font-medium">
-                    Create a season for this anime
-                  </span>
-                  <span className="mt-0.5 block text-xs text-muted">
-                    Uncheck if you only want to add an empty anime shell.
-                  </span>
-                </span>
-              </label>
-            ) : (
-              <label className="flex items-start gap-3 rounded-xl border border-line bg-background/40 p-4 text-sm">
-                <input
-                  type="checkbox"
-                  checked={addSeason}
-                  onChange={(event) => setAddSeason(event.target.checked)}
+                  checked={includeFirstSeason}
+                  onChange={(event) =>
+                    setIncludeFirstSeason(event.target.checked)
+                  }
                   className="mt-0.5 size-4 accent-primary"
                 />
                 <span>
@@ -377,11 +385,6 @@ export function RegisterAnimePage() {
                     ? "Add season"
                     : "Register anime"}
               </Button>
-              {!isAddSeasonMode && (
-                <Link to="/upload" className={buttonClasses("ghost")}>
-                  Upload episode instead
-                </Link>
-              )}
             </div>
           </div>
         </form>

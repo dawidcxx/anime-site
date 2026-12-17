@@ -1,19 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { EditAnimeForm } from "@/components/EditAnimeForm";
+import { animeLanguageLabels } from "@/components/AnimeLanguageSelect";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
-import { buttonClasses } from "@/components/ui/Button";
 import { useLoading } from "@/hooks/useLoading";
-import { catalogApi, membersApi } from "@/lib/apis";
+import { catalogApi } from "@/lib/apis";
 import { toErrorMessage } from "@/lib/media";
 
 export function CatalogPage() {
-  const [editingAnimeId, setEditingAnimeId] = useState<string | null>(null);
   const { data, error, isLoading } = useLoading("catalog", () =>
     catalogApi.list(),
   );
-  const { data: me } = useLoading("me", () => membersApi.me());
   const anime = data?.anime ?? [];
 
   return (
@@ -35,17 +31,6 @@ export function CatalogPage() {
 
       {isLoading && <p className="text-sm text-muted">Loading catalog…</p>}
 
-      {me?.isUploader && (
-        <div className="mb-6 flex flex-wrap gap-2">
-          <Link to="/register" className={buttonClasses("primary", "sm")}>
-            Register anime
-          </Link>
-          <Link to="/upload" className={buttonClasses("secondary", "sm")}>
-            Upload episode
-          </Link>
-        </div>
-      )}
-
       {!isLoading && !error && anime.length === 0 && (
         <section className="rounded-2xl border border-dashed border-line bg-surface px-6 py-12 text-center">
           <img
@@ -57,20 +42,8 @@ export function CatalogPage() {
           />
           <h2 className="text-lg font-semibold">The library is empty</h2>
           <p className="mt-1 text-sm text-muted">
-            {me?.isUploader
-              ? "Register an anime or upload an MP4 to add the first season."
-              : "Anime will appear here once they’re added."}
+            Anime will appear here once they’re added.
           </p>
-          {me?.isUploader && (
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <Link to="/register" className={buttonClasses()}>
-                Register anime
-              </Link>
-              <Link to="/upload" className={buttonClasses("secondary")}>
-                Upload episode
-              </Link>
-            </div>
-          )}
         </section>
       )}
 
@@ -81,40 +54,12 @@ export function CatalogPage() {
               <h2 id={`anime-${entry.id}`} className="text-xl font-semibold">
                 {entry.title}
               </h2>
+              <Badge>{animeLanguageLabels[entry.language]}</Badge>
               <Badge>
                 {entry.seasons.length}{" "}
                 {entry.seasons.length === 1 ? "season" : "seasons"}
               </Badge>
-              {me?.isUploader && (
-                <Link
-                  to="/register"
-                  search={{ animeId: entry.id }}
-                  className="text-xs font-medium text-primary underline"
-                >
-                  Add season
-                </Link>
-              )}
-              {me?.isUploader && entry.seasons.length === 0 && (
-                <button
-                  type="button"
-                  aria-label={`Edit ${entry.title}`}
-                  aria-expanded={editingAnimeId === entry.id}
-                  disabled={editingAnimeId !== null}
-                  className="text-xs text-muted enabled:cursor-pointer hover:enabled:text-foreground hover:enabled:underline"
-                  onClick={() => setEditingAnimeId(entry.id)}
-                >
-                  Edit
-                </button>
-              )}
             </div>
-            {me?.isUploader && editingAnimeId === entry.id && (
-              <div className="mb-4">
-                <EditAnimeForm
-                  anime={entry}
-                  onClose={() => setEditingAnimeId(null)}
-                />
-              </div>
-            )}
             {entry.description && (
               <p className="mb-4 text-sm whitespace-pre-line text-muted">
                 {entry.description}

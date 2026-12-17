@@ -11,7 +11,7 @@ import {
   optional,
   pipe,
 } from "valibot";
-import { Anime } from "../domain/anime/Anime";
+import { Anime, AnimeLanguage } from "../domain/anime/Anime";
 import { Episode } from "../domain/anime/Episode";
 import { Season } from "../domain/anime/Season";
 import { SkipRange, SkipRangeKind } from "../domain/anime/SkipRange";
@@ -65,6 +65,7 @@ export type EpisodeDetailResponse = InferOutput<typeof EpisodeDetailResponse>;
 
 export const CreateAnimeRequest = object({
   title: NonEmptyString,
+  language: optional(AnimeLanguage),
 });
 
 export type CreateAnimeRequest = InferOutput<typeof CreateAnimeRequest>;
@@ -74,7 +75,9 @@ export const AnimeParams = object({
 });
 
 export const UpdateAnimeRequest = object({
+  title: optional(NonEmptyString),
   description: Anime.entries.description,
+  language: optional(AnimeLanguage),
   bannerMediaId: optional(nullable(Uuid)),
 });
 
@@ -99,9 +102,17 @@ export const CreateEpisodeRequest = object({
   episodeNumber: pipe(number(), integer(), minValue(1)),
   title: nullable(NonEmptyString),
   videoMediaId: Uuid,
+  audioLanguage: optional(Episode.entries.audioLanguage),
 });
 
 export type CreateEpisodeRequest = InferOutput<typeof CreateEpisodeRequest>;
+
+export const UpdateEpisodeRequest = object({
+  title: Episode.entries.title,
+  audioLanguage: Episode.entries.audioLanguage,
+});
+
+export type UpdateEpisodeRequest = InferOutput<typeof UpdateEpisodeRequest>;
 
 export const CreateSubtitleTrackRequest = object({
   languageTag: NonEmptyString,
@@ -190,6 +201,13 @@ export const catalogContract = {
     method: "POST",
     path: "/episodes",
     request: CreateEpisodeRequest,
+    response: Episode,
+  },
+  updateEpisode: {
+    method: "PATCH",
+    path: "/episodes/:episodeId",
+    params: EpisodeParams,
+    request: UpdateEpisodeRequest,
     response: Episode,
   },
   addSubtitleTrack: {

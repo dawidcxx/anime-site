@@ -1,18 +1,13 @@
 import { uuidFromString } from "@anime-site/common";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { EditAnimeForm } from "@/components/EditAnimeForm";
-import { EditSeasonCoverForm } from "@/components/EditSeasonCoverForm";
+import { animeLanguageLabels } from "@/components/AnimeLanguageSelect";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { useLoading } from "@/hooks/useLoading";
-import { catalogApi, membersApi } from "@/lib/apis";
+import { catalogApi } from "@/lib/apis";
 import { toErrorMessage } from "@/lib/media";
 
 export function SeasonPage({ seasonId }: { seasonId: string }) {
-  const { data: me } = useLoading("me", () => membersApi.me());
-  const [editingSeasonId, setEditingSeasonId] = useState<string | null>(null);
-  const editing = editingSeasonId === seasonId;
   const parsedId = tryUuid(seasonId);
   const { data, error, isLoading } = useLoading(
     `season:${seasonId.toLowerCase()}`,
@@ -24,23 +19,9 @@ export function SeasonPage({ seasonId }: { seasonId: string }) {
 
   return (
     <main className="mx-auto w-full min-w-0 max-w-4xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12">
-      <div className="flex items-center gap-4">
-        <Link to="/" className="text-sm text-muted hover:text-foreground">
-          ← Back to catalog
-        </Link>
-        {data && me?.isUploader && (
-          <button
-            type="button"
-            aria-label="Edit season thumbnail and series details"
-            aria-expanded={editing}
-            disabled={editing}
-            className="text-sm text-muted underline-offset-4 enabled:cursor-pointer hover:enabled:text-foreground hover:enabled:underline"
-            onClick={() => setEditingSeasonId(seasonId)}
-          >
-            Edit
-          </button>
-        )}
-      </div>
+      <Link to="/" className="text-sm text-muted hover:text-foreground">
+        ← Back to catalog
+      </Link>
 
       {error && (
         <Alert variant="danger" className="mt-5" role="alert">
@@ -49,15 +30,6 @@ export function SeasonPage({ seasonId }: { seasonId: string }) {
       )}
       {isLoading && <p className="mt-5 text-sm text-muted">Loading season…</p>}
 
-      {data && editing && me?.isUploader && (
-        <div key={data.season.id}>
-          <EditSeasonCoverForm season={data.season} />
-          <EditAnimeForm
-            anime={data.anime}
-            onClose={() => setEditingSeasonId(null)}
-          />
-        </div>
-      )}
       {data && (
         <div className="mt-5">
           {data.anime.bannerImageUrl && (
@@ -76,6 +48,7 @@ export function SeasonPage({ seasonId }: { seasonId: string }) {
             <div>
               <div className="mt-1 flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-semibold">{data.anime.title}</h1>
+                <Badge>{animeLanguageLabels[data.anime.language]}</Badge>
                 <Badge variant="accent">
                   Season {data.season.seasonNumber}
                 </Badge>
