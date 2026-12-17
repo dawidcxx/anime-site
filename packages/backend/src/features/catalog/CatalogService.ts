@@ -21,7 +21,7 @@ import { inject, injectable } from "@needle-di/core";
 import { asc, eq } from "drizzle-orm";
 import { mediaFileTable } from "@/features/media/model/mediaFileTable";
 import { isUniqueViolation } from "@/lib/postgresErrors";
-import { DB, type DrizzleDb } from "@/shared/Db";
+import { DB, type DrizzleDb, type DrizzleTransaction } from "@/shared/Db";
 import {
   AnimeNotFoundError,
   EpisodeNotFoundError,
@@ -178,18 +178,21 @@ export class CatalogService {
     }
   }
 
-  async createEpisode(input: CreateEpisodeRequest): Promise<Episode> {
-    const [season] = await this.db
+  async createEpisode(
+    input: CreateEpisodeRequest,
+    db: DrizzleDb | DrizzleTransaction = this.db,
+  ): Promise<Episode> {
+    const [season] = await db
       .select({ id: seasonTable.id })
       .from(seasonTable)
       .where(eq(seasonTable.id, input.seasonId))
       .limit(1);
     if (!season) throw new SeasonNotFoundError({ id: input.seasonId });
 
-    await this.requireMediaKind(input.videoMediaId, "video");
+    await this.requireMediaKind(input.videoMediaId, "video", db);
 
     try {
-      const [inserted] = await this.db
+      const [inserted] = await db
         .insert(episodeTable)
         .values({
           seasonId: input.seasonId,
@@ -275,8 +278,9 @@ export class CatalogService {
   private async requireMediaKind(
     mediaId: Uuid,
     expected: "video" | "cover" | "subtitle",
+    db: DrizzleDb | DrizzleTransaction = this.db,
   ) {
-    const [media] = await this.db
+    const [media] = await db
       .select({ id: mediaFileTable.id, kind: mediaFileTable.kind })
       .from(mediaFileTable)
       .where(eq(mediaFileTable.id, mediaId))

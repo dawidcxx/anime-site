@@ -11,7 +11,7 @@ import {
   type Uuid,
 } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import * as v from "valibot";
 import { animeTable } from "@/features/catalog/model/animeTable";
 import { episodeTable } from "@/features/catalog/model/episodeTable";
@@ -142,33 +142,51 @@ export class SnatchJobService {
   }
 
   async cancelJob(jobId: Uuid): Promise<SnatchJob> {
-    const job = await this.getJob(jobId);
-    if (job.status === "published") {
-      throw new SnatchJobNotRetryableError(
-        "Published jobs cannot be cancelled",
-      );
-    }
-    if (job.status === "cancelled") return job;
-    const now = new Date();
     await this.db.transaction(async (tx) => {
-      await tx
+      const [cancelled] = await tx
         .update(snatchJobTable)
-        .set({ status: "cancelled", error: null, updatedAt: now })
-        .where(eq(snatchJobTable.id, jobId));
+        .set({
+          status: "cancelled",
+          claimToken: null,
+          error: null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(snatchJobTable.id, jobId),
+            notInArray(snatchJobTable.status, ["published", "cancelled"]),
+          ),
+        )
+        .returning({ id: snatchJobTable.id });
+      if (!cancelled) return;
       await tx
         .delete(snatchReservationTable)
         .where(eq(snatchReservationTable.jobId, jobId));
     });
-    return this.getJob(jobId);
+    const job = await this.getJob(jobId);
+    if (job.status === "published") {
+      throw new SnatchJobNotRetryableError("Published jobs cannot be cancelled");
+    }
+    return job;
   }
 
   async retryJob(jobId: Uuid): Promise<SnatchJob> {
-    const job = await this.getJob(jobId);
-    if (job.status !== "failed") {
-      throw new SnatchJobNotRetryableError("Only failed jobs can be retried");
-    }
     const now = new Date();
-    await this.db.transaction(async (tx) => {
+    const retried = await this.db.transaction(async (tx) => {
+      const [job] = await tx
+        .update(snatchJobTable)
+        .set({
+          status: "queued",
+          claimToken: null,
+          nextPollAt: sql`now()`,
+          error: null,
+          updatedAt: now,
+        })
+        .where(
+          and(eq(snatchJobTable.id, jobId), eq(snatchJobTable.status, "failed")),
+        )
+        .returning({ id: snatchJobTable.id });
+      if (!job) return false;
       await tx
         .update(snatchJobAssignmentTable)
         .set({ status: "pending", error: null, updatedAt: now })
@@ -178,12 +196,13 @@ export class SnatchJobService {
             eq(snatchJobAssignmentTable.status, "failed"),
           ),
         );
-      await tx
-        .update(snatchJobTable)
-        .set({ status: "queued", error: null, updatedAt: now })
-        .where(eq(snatchJobTable.id, jobId));
+      return true;
     });
-    return this.getJob(jobId);
+    const job = await this.getJob(jobId);
+    if (!retried) {
+      throw new SnatchJobNotRetryableError("Only failed jobs can be retried");
+    }
+    return job;
   }
 
   private async validateAssignments(

@@ -1,17 +1,14 @@
+import { randomUUID } from "node:crypto";
 import * as fs from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
-import {
-  type SnatchJob,
-  type SnatcherTransfer,
-  type Uuid,
-} from "@anime-site/common";
+import type { SnatcherTransfer, Uuid } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import { serializeError } from "serialize-error";
 import { CatalogService } from "@/features/catalog/CatalogService";
 import { Logger } from "@/lib/Logger";
 import { Config } from "@/shared/Config";
-import { DB, type DrizzleDb } from "@/shared/Db";
+import { DB, type DrizzleDb, type DrizzleTransaction } from "@/shared/Db";
 import type { OnDeinit } from "@/shared/OnDeinit";
 import type { OnInit } from "@/shared/OnInit";
 import {
@@ -26,12 +23,20 @@ import { SnatchJobService } from "./SnatchJobService";
 import { SnatcherClient } from "./SnatcherClient";
 
 const POLL_INTERVAL_MS = 3_000;
-const ACTIVE_STATUSES = [
-  "queued",
-  "downloading",
-  "processing",
-  "publishing",
-] as const;
+const CLAIM_RENEWAL_MS = 15_000;
+const CLAIM_EXPIRY = sql`clock_timestamp() + interval '1 minute'`;
+
+type JobClaim = {
+  id: Uuid;
+  token: string;
+};
+
+type PollJob = Pick<
+  typeof snatchJobTable.$inferSelect,
+  "status" | "releaseId" | "infoHash" | "sizeBytes"
+>;
+
+class JobClaimLost extends Error {}
 
 @injectable()
 export class SnatcherJobProcessor implements OnInit, OnDeinit {
@@ -48,10 +53,6 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
   ) {}
 
   async init(): Promise<void> {
-    await this.db
-      .update(snatchJobAssignmentTable)
-      .set({ status: "pending", error: null, updatedAt: new Date() })
-      .where(eq(snatchJobAssignmentTable.status, "processing"));
     if (!this.config.snatcherUrl) return;
     this.timer = setInterval(() => {
       void this.tick();
@@ -71,55 +72,173 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
 
   tick(): Promise<void> {
     if (this.currentTick) return this.currentTick;
-    this.currentTick = this.runTick().finally(() => {
-      this.currentTick = null;
-    });
+    this.currentTick = this.runTick()
+      .catch((error: unknown) => {
+        logger.warn("Failed to poll snatch jobs", {
+          error: serializeError(error),
+        });
+      })
+      .finally(() => {
+        this.currentTick = null;
+      });
     return this.currentTick;
   }
 
   private async runTick(): Promise<void> {
-    const activeJobs = await this.db
-      .select({ id: snatchJobTable.id })
-      .from(snatchJobTable)
-      .where(inArray(snatchJobTable.status, [...ACTIVE_STATUSES]))
-      .orderBy(asc(snatchJobTable.createdAt));
-    for (const active of activeJobs) {
+    // Take one cutoff per sweep so rescheduled jobs wait for the next tick.
+    const [clock] = await this.db.execute<{ cutoff: string }>(
+      sql`select statement_timestamp()::text as cutoff`,
+    );
+    if (!clock) return;
+    while (true) {
+      const claimed = await this.claimJob(clock.cutoff);
+      if (!claimed) return;
+      const { claim, job } = claimed;
       try {
-        const job = await this.jobs.getJob(active.id as Uuid);
-        if (
-          job.status === "cancelled" ||
-          job.status === "published" ||
-          job.status === "failed"
-        ) {
-          continue;
-        }
-        await this.processJob(job);
+        await this.runClaim(claim, clock.cutoff, () =>
+          this.processJob(claim, job),
+        );
       } catch (error) {
+        if (error instanceof JobClaimLost) continue;
         if (
           error instanceof SnatcherDisabledError ||
           error instanceof SnatcherUnavailableError
         ) {
           logger.debug("Snatcher unavailable while polling jobs", {
-            jobId: active.id,
+            jobId: claim.id,
           });
           continue;
         }
         logger.warn("Failed to process snatch job", {
-          jobId: active.id,
+          jobId: claim.id,
           error: serializeError(error),
         });
       }
     }
   }
 
-  private async processJob(job: SnatchJob): Promise<void> {
+  private async claimJob(cutoff: string) {
+    return this.db.transaction(async (tx) => {
+      const [job] = await tx
+        .select({
+          id: snatchJobTable.id,
+          status: snatchJobTable.status,
+          releaseId: snatchJobTable.releaseId,
+          infoHash: snatchJobTable.infoHash,
+          sizeBytes: snatchJobTable.sizeBytes,
+        })
+        .from(snatchJobTable)
+        .where(
+          and(
+            // Match the partial index predicate in 004_snatch_job_claims.sql.
+            sql`${snatchJobTable.status} in ('queued', 'downloading', 'processing', 'publishing')`,
+            lte(snatchJobTable.nextPollAt, sql`${cutoff}::timestamptz`),
+          ),
+        )
+        .orderBy(
+          snatchJobTable.nextPollAt,
+          snatchJobTable.createdAt,
+          snatchJobTable.id,
+        )
+        .limit(1)
+        .for("update", { skipLocked: true });
+      if (!job) return null;
+
+      const claim: JobClaim = { id: job.id as Uuid, token: randomUUID() };
+      await tx
+        .update(snatchJobTable)
+        .set({ claimToken: claim.token, nextPollAt: CLAIM_EXPIRY })
+        .where(eq(snatchJobTable.id, claim.id));
+      if (job.status === "publishing") {
+        await tx
+          .update(snatchJobAssignmentTable)
+          .set({ status: "pending", error: null, updatedAt: new Date() })
+          .where(
+            and(
+              eq(snatchJobAssignmentTable.jobId, claim.id),
+              eq(snatchJobAssignmentTable.status, "processing"),
+            ),
+          );
+      }
+      return { claim, job };
+    });
+  }
+
+  private async runClaim(
+    claim: JobClaim,
+    cutoff: string,
+    work: () => Promise<void>,
+  ): Promise<void> {
+    let renewal: Promise<void> | null = null;
+    const timer = setInterval(() => {
+      if (renewal) return;
+      renewal = this.renewClaim(claim)
+        .catch((error: unknown) => {
+          logger.warn("Failed to renew snatch job claim", {
+            jobId: claim.id,
+            error: serializeError(error),
+          });
+        })
+        .finally(() => {
+          renewal = null;
+        });
+    }, CLAIM_RENEWAL_MS);
+    try {
+      await work();
+    } finally {
+      clearInterval(timer);
+      await renewal;
+      await this.db
+        .update(snatchJobTable)
+        .set({
+          claimToken: null,
+          nextPollAt: sql`greatest(
+            clock_timestamp(),
+            ${cutoff}::timestamptz + ${POLL_INTERVAL_MS} * interval '1 millisecond'
+          )`,
+        })
+        .where(this.ownsClaim(claim));
+    }
+  }
+
+  private async renewClaim(claim: JobClaim): Promise<void> {
+    await this.db
+      .update(snatchJobTable)
+      .set({ nextPollAt: CLAIM_EXPIRY })
+      .where(this.ownsClaim(claim));
+  }
+
+  private ownsClaim(claim: JobClaim) {
+    return and(
+      eq(snatchJobTable.id, claim.id),
+      eq(snatchJobTable.claimToken, claim.token),
+      gt(snatchJobTable.nextPollAt, sql`clock_timestamp()`),
+    );
+  }
+
+  private async withClaim<T>(
+    claim: JobClaim,
+    work: (tx: DrizzleTransaction) => Promise<T>,
+  ): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      const [owner] = await tx
+        .select({ id: snatchJobTable.id })
+        .from(snatchJobTable)
+        .where(this.ownsClaim(claim))
+        .for("update");
+      if (!owner) throw new JobClaimLost();
+      return work(tx);
+    });
+  }
+
+  private async processJob(claim: JobClaim, job: PollJob): Promise<void> {
     let status = job.status;
     if (status === "queued") {
-      await this.client.putJob(job.id, {
+      await this.client.putJob(claim.id, {
         releaseId: job.releaseId,
         infoHash: job.infoHash,
       });
-      await this.updateJob(job.id, {
+      await this.updateJob(claim, {
         status: "downloading",
         error: null,
         updatedAt: new Date(),
@@ -131,23 +250,14 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
       return;
     }
     const transfer = await this.client.getTransfer(job.infoHash);
-    const current = await this.getJobRow(job.id);
-    if (!current) return;
-    if (
-      current.status === "cancelled" ||
-      current.status === "published" ||
-      current.status === "failed"
-    ) {
-      return;
-    }
     const allComplete =
       transfer.files.length > 0 &&
       transfer.files.every((file) => file.complete);
 
-    if (current.status === "downloading" || current.status === "processing") {
+    if (status === "downloading" || status === "processing") {
       if (transfer.state === "error") {
         await this.failJob(
-          job.id,
+          claim,
           transfer.error ?? "The torrent transfer failed",
           transfer.downloadedBytes,
         );
@@ -155,14 +265,14 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
       }
       if (transfer.state === "stopped" && !allComplete) {
         await this.failJob(
-          job.id,
+          claim,
           "The torrent was stopped before all files finished downloading",
           transfer.downloadedBytes,
         );
         return;
       }
       if (!allComplete) {
-        await this.updateJob(job.id, {
+        await this.updateJob(claim, {
           status: "downloading",
           downloadedBytes: transfer.downloadedBytes,
           error: null,
@@ -170,8 +280,8 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
         });
         return;
       }
-      if (current.status === "downloading") {
-        await this.updateJob(job.id, {
+      if (status === "downloading") {
+        await this.updateJob(claim, {
           status: "processing",
           downloadedBytes: job.sizeBytes,
           error: null,
@@ -179,37 +289,31 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
         });
         return;
       }
-      await this.updateJob(job.id, {
+      await this.updateJob(claim, {
         status: "publishing",
         downloadedBytes: job.sizeBytes,
         error: null,
         updatedAt: new Date(),
       });
-      status = "publishing";
     }
 
-    if (status === "publishing" || current.status === "publishing") {
-      await this.publishAssignments(job, transfer);
-    }
+    await this.publishAssignments(claim, transfer);
   }
 
   private async publishAssignments(
-    job: SnatchJob,
+    claim: JobClaim,
     transfer: SnatcherTransfer,
   ): Promise<void> {
-    const freshJob = await this.jobs.getJob(job.id);
-    if (freshJob.status !== "publishing") return;
-    for (const assignment of freshJob.assignments) {
+    const job = await this.jobs.getJob(claim.id);
+    if (job.status !== "publishing") return;
+    for (const assignment of job.assignments) {
       if (assignment.status !== "pending") continue;
-      const currentStatus = await this.getJobRow(freshJob.id);
-      if (!currentStatus || currentStatus.status === "cancelled") return;
-      if (currentStatus.status !== "publishing") return;
       const file = transfer.files.find(
         (candidate) => candidate.index === assignment.fileIndex,
       );
       if (!file) {
         await this.failAssignment(
-          freshJob.id,
+          claim,
           assignment.fileIndex,
           "The assigned release file is missing from the transfer",
         );
@@ -217,7 +321,7 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
       }
       if (!file.complete) {
         await this.failAssignment(
-          freshJob.id,
+          claim,
           assignment.fileIndex,
           "The assigned release file has not finished downloading",
         );
@@ -225,43 +329,66 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
       }
       let sourcePath: string;
       try {
-        sourcePath = this.resolveSourcePath(freshJob.infoHash, file.downloadPath);
+        sourcePath = this.resolveSourcePath(job.infoHash, file.downloadPath);
         const stat = await fs.stat(sourcePath);
         if (!stat.isFile() || stat.size <= 0) {
           throw new Error("The downloaded file is empty or not a regular file");
         }
       } catch (error) {
         await this.failAssignment(
-          freshJob.id,
+          claim,
           assignment.fileIndex,
           error instanceof Error ? error.message : "Downloaded file is missing",
         );
         continue;
       }
-      const now = new Date();
-      await this.db
-        .update(snatchJobAssignmentTable)
-        .set({ status: "processing", error: null, updatedAt: now })
-        .where(
-          and(
-            eq(snatchJobAssignmentTable.jobId, freshJob.id),
-            eq(snatchJobAssignmentTable.fileIndex, assignment.fileIndex),
-          ),
-        );
+      const assignmentKey = and(
+        eq(snatchJobAssignmentTable.jobId, claim.id),
+        eq(snatchJobAssignmentTable.fileIndex, assignment.fileIndex),
+      );
+      await this.withClaim(claim, async (tx) => {
+        await tx
+          .update(snatchJobAssignmentTable)
+          .set({ status: "processing", error: null, updatedAt: new Date() })
+          .where(assignmentKey);
+      });
       try {
         const media = await this.mediaImport.convertAndStoreVideo(
           sourcePath,
           file.relativePath,
         );
-        const statusAfterConvert = await this.getJobRow(freshJob.id);
-        if (!statusAfterConvert || statusAfterConvert.status === "cancelled") {
-          return;
-        }
-        const episode = await this.catalog.createEpisode({
-          seasonId: assignment.seasonId,
-          episodeNumber: assignment.episodeNumber,
-          title: null,
-          videoMediaId: media.id,
+        const episode = await this.withClaim(claim, async (tx) => {
+          const episode = await this.catalog.createEpisode(
+            {
+              seasonId: assignment.seasonId,
+              episodeNumber: assignment.episodeNumber,
+              title: null,
+              videoMediaId: media.id,
+            },
+            tx,
+          );
+          await tx
+            .update(snatchJobAssignmentTable)
+            .set({
+              status: "published",
+              episodeId: episode.id,
+              error: null,
+              updatedAt: new Date(),
+            })
+            .where(assignmentKey);
+          await tx
+            .delete(snatchReservationTable)
+            .where(
+              and(
+                eq(snatchReservationTable.jobId, claim.id),
+                eq(snatchReservationTable.seasonId, assignment.seasonId),
+                eq(
+                  snatchReservationTable.episodeNumber,
+                  assignment.episodeNumber,
+                ),
+              ),
+            );
+          return episode;
         });
         try {
           const subtitles = await this.mediaImport.extractSubtitles(
@@ -288,55 +415,27 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
             error: serializeError(error),
           });
         }
-        const publishedAt = new Date();
-        await this.db
-          .update(snatchJobAssignmentTable)
-          .set({
-            status: "published",
-            episodeId: episode.id,
-            error: null,
-            updatedAt: publishedAt,
-          })
-          .where(
-            and(
-              eq(snatchJobAssignmentTable.jobId, freshJob.id),
-              eq(snatchJobAssignmentTable.fileIndex, assignment.fileIndex),
-            ),
-          );
-        await this.db
-          .delete(snatchReservationTable)
-          .where(
-            and(
-              eq(snatchReservationTable.jobId, freshJob.id),
-              eq(snatchReservationTable.seasonId, assignment.seasonId),
-              eq(
-                snatchReservationTable.episodeNumber,
-                assignment.episodeNumber,
-              ),
-            ),
-          );
       } catch (error) {
+        if (error instanceof JobClaimLost) throw error;
         const message =
           error instanceof Error ? error.message : "Failed to publish episode";
         await this.failAssignment(
-          freshJob.id,
+          claim,
           assignment.fileIndex,
           message,
         );
       }
     }
 
-    const latestJob = await this.getJobRow(freshJob.id);
-    if (!latestJob || latestJob.status !== "publishing") return;
     const assignments = await this.db
       .select()
       .from(snatchJobAssignmentTable)
-      .where(eq(snatchJobAssignmentTable.jobId, freshJob.id))
+      .where(eq(snatchJobAssignmentTable.jobId, claim.id))
       .orderBy(asc(snatchJobAssignmentTable.fileIndex));
     const failed = assignments.filter((item) => item.status === "failed");
     if (failed.length > 0) {
       const firstError = failed[0]?.error;
-      await this.updateJob(freshJob.id, {
+      await this.updateJob(claim, {
         status: "failed",
         error: `${failed.length} of ${assignments.length} episodes failed to publish${
           firstError ? `: ${firstError}` : ""
@@ -349,7 +448,7 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
       assignments.length > 0 &&
       assignments.every((item) => item.status === "published");
     if (allPublished) {
-      await this.updateJob(freshJob.id, {
+      await this.updateJob(claim, {
         status: "published",
         error: null,
         updatedAt: new Date(),
@@ -372,31 +471,33 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
   }
 
   private async failAssignment(
-    jobId: Uuid,
+    claim: JobClaim,
     fileIndex: number,
     message: string,
   ): Promise<void> {
-    await this.db
-      .update(snatchJobAssignmentTable)
-      .set({
-        status: "failed",
-        error: truncateError(message),
-        updatedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(snatchJobAssignmentTable.jobId, jobId),
-          eq(snatchJobAssignmentTable.fileIndex, fileIndex),
-        ),
-      );
+    await this.withClaim(claim, async (tx) => {
+      await tx
+        .update(snatchJobAssignmentTable)
+        .set({
+          status: "failed",
+          error: truncateError(message),
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(snatchJobAssignmentTable.jobId, claim.id),
+            eq(snatchJobAssignmentTable.fileIndex, fileIndex),
+          ),
+        );
+    });
   }
 
   private async failJob(
-    jobId: Uuid,
+    claim: JobClaim,
     message: string,
     downloadedBytes?: number,
   ): Promise<void> {
-    await this.updateJob(jobId, {
+    await this.updateJob(claim, {
       status: "failed",
       error: truncateError(message),
       ...(downloadedBytes === undefined ? {} : { downloadedBytes }),
@@ -405,27 +506,18 @@ export class SnatcherJobProcessor implements OnInit, OnDeinit {
   }
 
   private async updateJob(
-    jobId: Uuid,
-    values: Partial<typeof snatchJobTable.$inferInsert>,
+    claim: JobClaim,
+    values: Pick<
+      typeof snatchJobTable.$inferInsert,
+      "status" | "error" | "downloadedBytes" | "updatedAt"
+    >,
   ): Promise<void> {
-    await this.db
+    const [updated] = await this.db
       .update(snatchJobTable)
       .set(values)
-      .where(
-        and(
-          eq(snatchJobTable.id, jobId),
-          ne(snatchJobTable.status, "cancelled"),
-        ),
-      );
-  }
-
-  private async getJobRow(jobId: Uuid) {
-    const [row] = await this.db
-      .select()
-      .from(snatchJobTable)
-      .where(eq(snatchJobTable.id, jobId))
-      .limit(1);
-    return row ?? null;
+      .where(this.ownsClaim(claim))
+      .returning({ id: snatchJobTable.id });
+    if (!updated) throw new JobClaimLost();
   }
 }
 

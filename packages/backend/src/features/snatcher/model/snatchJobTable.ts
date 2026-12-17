@@ -14,6 +14,12 @@ export const snatchJobTable = sql.pgTable("snatch_jobs", {
     .notNull()
     .default(0),
   error: sql.text("error"),
+  claimToken: sql.uuid("claim_token"),
+  // When claimed, this is the lease deadline; otherwise it is the next poll time.
+  nextPollAt: sql
+    .timestamp("next_poll_at", { mode: "date", withTimezone: true })
+    .notNull()
+    .defaultNow(),
   createdAt: sql
     .timestamp("created_at", { mode: "date" })
     .notNull()

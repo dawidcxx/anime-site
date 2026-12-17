@@ -8,6 +8,7 @@ import {
   generateId,
   uuidFromString,
 } from "@anime-site/common";
+import { eq, sql } from "drizzle-orm";
 import { CatalogService } from "@/features/catalog/CatalogService";
 import { MediaService } from "@/features/media/MediaService";
 import { mediaFileTable } from "@/features/media/model/mediaFileTable";
@@ -22,6 +23,7 @@ import { SnatchJobService } from "./SnatchJobService";
 import { SnatcherClient } from "./SnatcherClient";
 import { SnatcherJobProcessor } from "./SnatcherJobProcessor";
 import { SnatchAssignmentConflictError } from "./errors";
+import { snatchJobTable } from "./model/snatchJobTable";
 
 describe("snatch job publishing integration", () => {
   let ctx: IntegrationTestCtx;
@@ -34,7 +36,7 @@ describe("snatch job publishing integration", () => {
     await ctx.dispose();
   });
 
-  test("publishes assigned episodes after a complete transfer", async () => {
+  test("skips a claimed job and recovers publication after its lease expires", async () => {
     const db = ctx.container.get(DB) as DrizzleDb;
     const catalog = ctx.container.get(CatalogService);
     const media = ctx.container.get(MediaService);
@@ -140,8 +142,16 @@ describe("snatch job publishing integration", () => {
         await fs.mkdir(resolve(path, ".."), { recursive: true });
         await fs.writeFile(path, new Uint8Array([1, 2, 3]));
       }
+      const converting = Promise.withResolvers<void>();
+      const finishConversion = Promise.withResolvers<void>();
+      let conversions = 0;
       const fakeMediaImport = {
         convertAndStoreVideo: async (sourcePath: string, originalName: string) => {
+          conversions += 1;
+          if (conversions === 1) {
+            converting.resolve();
+            await finishConversion.promise;
+          }
           const staged = resolve(
             media.uploadStagingDir,
             `${generateId()}.mp4`,
@@ -157,7 +167,7 @@ describe("snatch job publishing integration", () => {
         },
         extractSubtitles: async () => [],
       } as unknown as MediaImportService;
-      const processor = new SnatcherJobProcessor(
+      const createProcessor = () => new SnatcherJobProcessor(
         new Config({
           snatcherDownloadRoot: downloadRoot,
           snatcherDataRoot: downloadRoot,
@@ -169,8 +179,34 @@ describe("snatch job publishing integration", () => {
         catalog,
         fakeMediaImport,
       );
+      const processor = createProcessor();
+      const otherProcessor = createProcessor();
       await processor.tick();
-      await processor.tick();
+      expect((await jobService.getJob(created.id)).status).toBe("processing");
+
+      const makeJobDue = () => db
+        .update(snatchJobTable)
+        .set({ nextPollAt: sql`clock_timestamp() - interval '1 second'` })
+        .where(eq(snatchJobTable.id, created.id));
+      await makeJobDue();
+      const originalTick = processor.tick();
+      try {
+        await Promise.race([converting.promise, originalTick]);
+        expect(conversions).toBe(1);
+        await otherProcessor.tick();
+        expect(conversions).toBe(1);
+        expect((await jobService.getJob(created.id)).assignments[0]?.status).toBe(
+          "processing",
+        );
+
+        await makeJobDue();
+        await otherProcessor.tick();
+        expect(conversions).toBe(3);
+      } finally {
+        finishConversion.resolve();
+        await originalTick;
+      }
+
       const published = await jobService.getJob(created.id);
       expect(published.status).toBe("published");
       expect(published.assignments.every((item) => item.status === "published")).toBe(true);
