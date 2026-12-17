@@ -194,6 +194,17 @@ export class CatalogService {
     }
   }
 
+  async setSeasonCover(seasonId: Uuid, coverMediaId: Uuid): Promise<Season> {
+    await this.requireMediaKind(coverMediaId, "cover");
+    const [updated] = await this.db
+      .update(seasonTable)
+      .set({ coverMediaId })
+      .where(eq(seasonTable.id, seasonId))
+      .returning();
+    if (!updated) throw new SeasonNotFoundError({ id: seasonId });
+    return mapSeason(updated);
+  }
+
   async createEpisode(
     input: CreateEpisodeRequest,
     db: DrizzleDb | DrizzleTransaction = this.db,

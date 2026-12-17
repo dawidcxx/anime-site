@@ -90,6 +90,10 @@ export const CreateSeasonRequest = object({
 
 export type CreateSeasonRequest = InferOutput<typeof CreateSeasonRequest>;
 
+export const SetSeasonCoverRequest = object({
+  coverMediaId: Uuid,
+});
+
 export const CreateEpisodeRequest = object({
   seasonId: Uuid,
   episodeNumber: pipe(number(), integer(), minValue(1)),
@@ -173,6 +177,13 @@ export const catalogContract = {
     method: "POST",
     path: "/seasons",
     request: CreateSeasonRequest,
+    response: Season,
+  },
+  setSeasonCover: {
+    method: "PUT",
+    path: "/seasons/:seasonId/cover",
+    params: SeasonParams,
+    request: SetSeasonCoverRequest,
     response: Season,
   },
   createEpisode: {

@@ -8,6 +8,7 @@ import {
   EpisodeParams,
   HttpStatusCodes,
   SeasonParams,
+  SetSeasonCoverRequest,
   SetSkipRangesRequest,
   UpdateAnimeRequest,
 } from "@anime-site/common";
@@ -63,6 +64,19 @@ export class CatalogApi {
       const request = v.parse(CreateSeasonRequest, await c.req.json());
       const created = await this.catalogService.createSeason(request);
       return c.json(created, HttpStatusCodes.CREATED);
+    });
+
+    router.put(catalogContract.setSeasonCover.path, uploaderOnly, async (c) => {
+      const { seasonId } = v.parse(SeasonParams, c.req.param());
+      const { coverMediaId } = v.parse(
+        SetSeasonCoverRequest,
+        await c.req.json(),
+      );
+      const season = await this.catalogService.setSeasonCover(
+        seasonId,
+        coverMediaId,
+      );
+      return c.json(season, HttpStatusCodes.OK);
     });
 
     router.post(catalogContract.createEpisode.path, uploaderOnly, async (c) => {

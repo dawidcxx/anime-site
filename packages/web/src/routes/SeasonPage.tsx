@@ -2,6 +2,7 @@ import { uuidFromString } from "@anime-site/common";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { EditAnimeForm } from "@/components/EditAnimeForm";
+import { EditSeasonCoverForm } from "@/components/EditSeasonCoverForm";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { useLoading } from "@/hooks/useLoading";
@@ -14,7 +15,7 @@ export function SeasonPage({ seasonId }: { seasonId: string }) {
   const editing = editingSeasonId === seasonId;
   const parsedId = tryUuid(seasonId);
   const { data, error, isLoading } = useLoading(
-    `season:${seasonId}`,
+    `season:${seasonId.toLowerCase()}`,
     async () => {
       if (!parsedId) throw new Error("Invalid season link");
       return catalogApi.getSeason({ params: { seasonId: parsedId } });
@@ -30,7 +31,7 @@ export function SeasonPage({ seasonId }: { seasonId: string }) {
         {data && me?.isUploader && (
           <button
             type="button"
-            aria-label="Edit series"
+            aria-label="Edit season thumbnail and series details"
             aria-expanded={editing}
             disabled={editing}
             className="text-sm text-muted underline-offset-4 enabled:cursor-pointer hover:enabled:text-foreground hover:enabled:underline"
@@ -49,11 +50,13 @@ export function SeasonPage({ seasonId }: { seasonId: string }) {
       {isLoading && <p className="mt-5 text-sm text-muted">Loading season…</p>}
 
       {data && editing && me?.isUploader && (
-        <EditAnimeForm
-          key={data.anime.id}
-          anime={data.anime}
-          onClose={() => setEditingSeasonId(null)}
-        />
+        <div key={data.season.id}>
+          <EditSeasonCoverForm season={data.season} />
+          <EditAnimeForm
+            anime={data.anime}
+            onClose={() => setEditingSeasonId(null)}
+          />
+        </div>
       )}
       {data && (
         <div className="mt-5">
