@@ -1,4 +1,6 @@
 import {
+  type AddEpisodeVideoRequest,
+  type AdminEpisodeVideo,
   Anime,
   type CatalogAnime,
   type CreateAnimeRequest,
@@ -8,6 +10,9 @@ import {
   Episode,
   type EpisodeDetailResponse,
   type EpisodeParams,
+  type EpisodeVideo,
+  type EpisodeVideoParams,
+  type RemoveEpisodeVideoRequest,
   type Season,
   type SeasonDetailResponse,
   type SeasonParams,
@@ -20,21 +25,29 @@ import {
   validateSkipRanges,
 } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { mediaFileTable } from "@/features/media/model/mediaFileTable";
+import { pendingVideoFileRemovalTable } from "@/features/media/model/pendingVideoFileRemovalTable";
 import { isUniqueViolation } from "@/lib/postgresErrors";
 import { DB, type DrizzleDb, type DrizzleTransaction } from "@/shared/Db";
 import {
   AnimeNotFoundError,
   EpisodeNotFoundError,
   EpisodeNumberConflictError,
+  EpisodeVideoConflictError,
+  EpisodeVideoNotFoundError,
   InvalidMediaKindError,
   InvalidSkipRangeError,
   SeasonNotFoundError,
   SeasonNumberConflictError,
 } from "./error/catalogErrors";
 import { animeTable, type DbAnime } from "./model/animeTable";
+import { encodeVideoJobTable } from "./model/encodeVideoJobTable";
 import { type DbEpisode, episodeTable } from "./model/episodeTable";
+import {
+  type DbEpisodeVideo,
+  episodeVideoTable,
+} from "./model/episodeVideoTable";
 import { type DbSeason, seasonTable } from "./model/seasonTable";
 import { type DbSkipRange, skipRangeTable } from "./model/skipRangeTable";
 import {
@@ -113,6 +126,7 @@ export class CatalogService {
       .where(eq(animeTable.id, seasonRow.animeId))
       .limit(1);
     if (!animeRow) throw new AnimeNotFoundError({ id: seasonRow.animeId });
+    const videoRows = await this.episodeVideos(this.db, episodeId);
     const subtitleRows = await this.db
       .select()
       .from(subtitleTrackTable)
@@ -127,6 +141,9 @@ export class CatalogService {
       episode: mapEpisode(episodeRow),
       season: mapSeason(seasonRow),
       anime: mapAnime(animeRow),
+      videos: videoRows.map(({ video, sizeBytes }) =>
+        mapEpisodeVideo(video, sizeBytes, animeRow.language),
+      ),
       subtitles: subtitleRows.map(mapSubtitleTrack),
       skipRanges: skipRows.map(mapSkipRange),
     };
@@ -212,17 +229,24 @@ export class CatalogService {
     input: CreateEpisodeRequest,
     db: DrizzleDb | DrizzleTransaction = this.db,
   ): Promise<Episode> {
-    const [season] = await db
+    return db.transaction((tx) => this.insertEpisode(input, tx));
+  }
+
+  private async insertEpisode(
+    input: CreateEpisodeRequest,
+    tx: DrizzleTransaction,
+  ): Promise<Episode> {
+    const [season] = await tx
       .select({ id: seasonTable.id })
       .from(seasonTable)
       .where(eq(seasonTable.id, input.seasonId))
       .limit(1);
     if (!season) throw new SeasonNotFoundError({ id: input.seasonId });
 
-    await this.requireMediaKind(input.videoMediaId, "video", db);
+    await this.requireVideoMedia(tx, input.videoMediaId);
 
     try {
-      const [inserted] = await db
+      const [inserted] = await tx
         .insert(episodeTable)
         .values({
           seasonId: input.seasonId,
@@ -233,6 +257,12 @@ export class CatalogService {
         })
         .returning();
       if (!inserted) throw new Error("Failed to create episode");
+      await tx.insert(episodeVideoTable).values({
+        episodeId: inserted.id,
+        mediaFileId: input.videoMediaId,
+        audioLanguage: input.audioLanguage,
+        label: input.videoLabel?.trim() || null,
+      });
       return mapEpisode(inserted);
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -249,16 +279,241 @@ export class CatalogService {
     episodeId: Uuid,
     input: UpdateEpisodeRequest,
   ): Promise<Episode> {
-    const [updated] = await this.db
-      .update(episodeTable)
-      .set({
-        title: input.title?.trim() || null,
-        audioLanguage: input.audioLanguage,
+    return this.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(episodeTable)
+        .set({
+          title: input.title?.trim() || null,
+          audioLanguage: input.audioLanguage,
+        })
+        .where(eq(episodeTable.id, episodeId))
+        .returning();
+      if (!updated) throw new EpisodeNotFoundError({ id: episodeId });
+      if (updated.videoMediaId && input.audioLanguage !== undefined) {
+        await tx
+          .update(episodeVideoTable)
+          .set({ audioLanguage: input.audioLanguage })
+          .where(
+            and(
+              eq(episodeVideoTable.episodeId, episodeId),
+              eq(episodeVideoTable.mediaFileId, updated.videoMediaId),
+            ),
+          );
+      }
+      return mapEpisode(updated);
+    });
+  }
+
+  async listEpisodeVideos(): Promise<AdminEpisodeVideo[]> {
+    const rows = await this.db
+      .select({
+        video: episodeVideoTable,
+        episode: episodeTable,
+        anime: animeTable,
+        seasonNumber: seasonTable.seasonNumber,
+        sizeBytes: mediaFileTable.sizeBytes,
+        job: encodeVideoJobTable,
       })
+      .from(episodeVideoTable)
+      .innerJoin(episodeTable, eq(episodeTable.id, episodeVideoTable.episodeId))
+      .innerJoin(seasonTable, eq(seasonTable.id, episodeTable.seasonId))
+      .innerJoin(animeTable, eq(animeTable.id, seasonTable.animeId))
+      .innerJoin(
+        mediaFileTable,
+        eq(mediaFileTable.id, episodeVideoTable.mediaFileId),
+      )
+      .leftJoin(
+        encodeVideoJobTable,
+        and(
+          eq(encodeVideoJobTable.inputVideoId, episodeVideoTable.id),
+          eq(encodeVideoJobTable.preset, "720p"),
+        ),
+      )
+      .orderBy(desc(episodeVideoTable.createdAt), asc(episodeVideoTable.id));
+    return rows.map(
+      ({ video, episode, anime, seasonNumber, sizeBytes, job }) => ({
+        ...mapEpisodeVideo(video, sizeBytes, anime.language),
+        episodeTitle: episode.title ?? `Episode ${episode.episodeNumber}`,
+        animeTitle: anime.title,
+        seasonNumber,
+        episodeNumber: episode.episodeNumber,
+        encodeJob: job && {
+          id: job.id,
+          inputVideoId: job.inputVideoId,
+          preset: job.preset,
+          status: job.status,
+          outputVideoId: job.outputVideoId,
+          error: job.error,
+        },
+      }),
+    );
+  }
+
+  async addEpisodeVideo(
+    episodeId: Uuid,
+    input: AddEpisodeVideoRequest,
+    db: DrizzleDb | DrizzleTransaction = this.db,
+  ): Promise<EpisodeVideo> {
+    return db.transaction(async (tx) => {
+      const episode = await this.lockEpisode(tx, episodeId);
+      const media = await this.requireVideoMedia(tx, input.mediaFileId);
+      const [inserted] = await tx
+        .insert(episodeVideoTable)
+        .values({
+          episodeId,
+          mediaFileId: input.mediaFileId,
+          audioLanguage: input.audioLanguage,
+          label: input.label?.trim() || null,
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (!inserted)
+        throw new EpisodeVideoConflictError(
+          "This file is already on the episode",
+        );
+      if (!episode.videoMediaId) {
+        await tx
+          .update(episodeTable)
+          .set({ videoMediaId: media.id, audioLanguage: input.audioLanguage })
+          .where(eq(episodeTable.id, episodeId));
+      }
+      return mapEpisodeVideo(inserted, media.sizeBytes, input.audioLanguage);
+    });
+  }
+
+  async removeEpisodeVideo(
+    { episodeId, videoId }: EpisodeVideoParams,
+    input: RemoveEpisodeVideoRequest,
+  ): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const episode = await this.lockEpisode(tx, episodeId);
+      const videos = await this.episodeVideos(tx, episodeId);
+      const target = videos.find(({ video }) => video.id === videoId)?.video;
+      if (!target) return false;
+      const remaining = videos.filter(({ video }) => video.id !== videoId);
+      const [active] = await tx
+        .select({ id: encodeVideoJobTable.id })
+        .from(encodeVideoJobTable)
+        .where(
+          and(
+            eq(encodeVideoJobTable.inputVideoId, videoId),
+            eq(encodeVideoJobTable.status, "queued"),
+          ),
+        )
+        .limit(1);
+      if (active)
+        throw new EpisodeVideoConflictError(
+          "Wait for the encode job to finish before removing this file",
+        );
+
+      const language = target.audioLanguage ?? episode.seriesLanguage;
+      const sameLanguage = remaining.find(
+        ({ video }) =>
+          (video.audioLanguage ?? episode.seriesLanguage) === language,
+      );
+      if (!remaining.length && !input.confirmLastForEpisode) {
+        throw new EpisodeVideoConflictError(
+          "Confirm removal of the last video for this episode",
+        );
+      }
+      if (!sameLanguage && !input.confirmLastForLanguage) {
+        throw new EpisodeVideoConflictError(
+          "Confirm removal of the last video in this language",
+        );
+      }
+
+      // Serialize blob removal against other episodes attaching or culling the same file.
+      const [media] = await tx
+        .select()
+        .from(mediaFileTable)
+        .where(eq(mediaFileTable.id, target.mediaFileId))
+        .for("update");
+      if (episode.videoMediaId === target.mediaFileId) {
+        const replacement = (sameLanguage ?? remaining[0])?.video;
+        await tx
+          .update(episodeTable)
+          .set({
+            videoMediaId: replacement?.mediaFileId ?? null,
+            audioLanguage: replacement?.audioLanguage ?? null,
+          })
+          .where(eq(episodeTable.id, episodeId));
+      }
+      await tx
+        .delete(episodeVideoTable)
+        .where(eq(episodeVideoTable.id, videoId));
+      const [inUse] = await tx
+        .select({ id: episodeVideoTable.id })
+        .from(episodeVideoTable)
+        .where(eq(episodeVideoTable.mediaFileId, target.mediaFileId))
+        .limit(1);
+      if (media && !inUse) {
+        await tx.delete(mediaFileTable).where(eq(mediaFileTable.id, media.id));
+        await tx
+          .insert(pendingVideoFileRemovalTable)
+          .values({ storageKey: media.storageKey });
+      }
+      return true;
+    });
+  }
+
+  async lockEpisode(tx: DrizzleTransaction, episodeId: Uuid) {
+    const [episode] = await tx
+      .select()
+      .from(episodeTable)
       .where(eq(episodeTable.id, episodeId))
-      .returning();
-    if (!updated) throw new EpisodeNotFoundError({ id: episodeId });
-    return mapEpisode(updated);
+      .for("update");
+    if (!episode) throw new EpisodeNotFoundError({ id: episodeId });
+    const [series] = await tx
+      .select({ language: animeTable.language })
+      .from(seasonTable)
+      .innerJoin(animeTable, eq(animeTable.id, seasonTable.animeId))
+      .where(eq(seasonTable.id, episode.seasonId));
+    if (!series) throw new SeasonNotFoundError({ id: episode.seasonId });
+    return { ...episode, seriesLanguage: series.language };
+  }
+
+  async requireEpisodeVideo(
+    db: DrizzleDb | DrizzleTransaction,
+    { episodeId, videoId }: EpisodeVideoParams,
+  ) {
+    const [video] = await db
+      .select()
+      .from(episodeVideoTable)
+      .where(
+        and(
+          eq(episodeVideoTable.episodeId, episodeId),
+          eq(episodeVideoTable.id, videoId),
+        ),
+      );
+    if (!video) throw new EpisodeVideoNotFoundError();
+    return video;
+  }
+
+  private episodeVideos(db: DrizzleDb | DrizzleTransaction, episodeId: Uuid) {
+    return db
+      .select({ video: episodeVideoTable, sizeBytes: mediaFileTable.sizeBytes })
+      .from(episodeVideoTable)
+      .innerJoin(
+        mediaFileTable,
+        eq(mediaFileTable.id, episodeVideoTable.mediaFileId),
+      )
+      .where(eq(episodeVideoTable.episodeId, episodeId))
+      .orderBy(desc(episodeVideoTable.createdAt), asc(episodeVideoTable.id));
+  }
+
+  private async requireVideoMedia(tx: DrizzleTransaction, mediaId: Uuid) {
+    const [media] = await tx
+      .select()
+      .from(mediaFileTable)
+      .where(eq(mediaFileTable.id, mediaId))
+      .for("key share");
+    if (media?.kind !== "video") {
+      throw new InvalidMediaKindError({
+        expected: "video",
+        actual: media?.kind,
+      });
+    }
+    return media;
   }
 
   async addSubtitleTrack(
@@ -375,8 +630,21 @@ function mapEpisode(row: DbEpisode): Episode {
     episodeNumber: row.episodeNumber,
     title: row.title,
     audioLanguage: row.audioLanguage,
-    videoUrl: mediaUrl(row.videoMediaId),
+    videoUrl: row.videoMediaId ? mediaUrl(row.videoMediaId) : null,
     createdAt: row.createdAt,
+  };
+}
+
+function mapEpisodeVideo(
+  row: DbEpisodeVideo,
+  sizeBytes: number,
+  seriesLanguage: Anime["language"],
+): EpisodeVideo {
+  return {
+    ...row,
+    audioLanguage: row.audioLanguage ?? seriesLanguage,
+    sizeBytes,
+    url: mediaUrl(row.mediaFileId),
   };
 }
 

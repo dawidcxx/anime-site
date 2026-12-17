@@ -19,7 +19,7 @@ export const Episode = object({
   episodeNumber: pipe(number(), integer(), minValue(1)),
   title: nullable(pipe(string(), minLength(1))),
   audioLanguage: nullable(AnimeLanguage),
-  videoUrl: pipe(string(), minLength(1)),
+  videoUrl: nullable(pipe(string(), minLength(1))),
   createdAt: JsDate,
 });
 

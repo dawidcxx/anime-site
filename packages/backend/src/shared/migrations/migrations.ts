@@ -34,6 +34,10 @@ const migration007 = readFileSync(
   resolve(__dirname, "./sql/007_episode_audio_language.sql"),
   "utf-8",
 );
+const migration008 = readFileSync(
+  resolve(__dirname, "./sql/008_episode_videos.sql"),
+  "utf-8",
+);
 
 export const dbMigrations: readonly DbMigration[] = [
   migration("migration001", migration001),
@@ -43,6 +47,7 @@ export const dbMigrations: readonly DbMigration[] = [
   migration("migration005", migration005),
   migration("migration006", migration006),
   migration("migration007", migration007),
+  migration("migration008", migration008),
   // Add Migrations here
 ] as const;
 

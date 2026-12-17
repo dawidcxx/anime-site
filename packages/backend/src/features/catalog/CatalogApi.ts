@@ -1,12 +1,16 @@
 import {
+  AddEpisodeVideoRequest,
   AnimeParams,
-  catalogContract,
   CreateAnimeRequest,
   CreateEpisodeRequest,
   CreateSeasonRequest,
   CreateSubtitleTrackRequest,
+  catalogContract,
+  EncodeEpisodeVideoRequest,
   EpisodeParams,
+  EpisodeVideoParams,
   HttpStatusCodes,
+  RemoveEpisodeVideoRequest,
   SeasonParams,
   SetSeasonCoverRequest,
   SetSkipRangesRequest,
@@ -19,12 +23,16 @@ import * as v from "valibot";
 import { requireUploader } from "@/features/auth/RequireUploader";
 import { Config } from "@/shared/Config";
 import { CatalogService } from "./CatalogService";
+import { VideoEncodeService } from "./VideoEncodeService";
 
 @injectable()
 export class CatalogApi {
   constructor(
     private readonly catalogService: CatalogService = inject(CatalogService),
     private readonly config: Config = inject(Config),
+    private readonly videoEncoder: VideoEncodeService = inject(
+      VideoEncodeService,
+    ),
   ) {}
 
   build() {
@@ -80,18 +88,76 @@ export class CatalogApi {
       return c.json(season, HttpStatusCodes.OK);
     });
 
-  router.post(catalogContract.createEpisode.path, uploaderOnly, async (c) => {
+    router.post(catalogContract.createEpisode.path, uploaderOnly, async (c) => {
       const request = v.parse(CreateEpisodeRequest, await c.req.json());
       const created = await this.catalogService.createEpisode(request);
       return c.json(created, HttpStatusCodes.CREATED);
     });
 
-    router.patch(catalogContract.updateEpisode.path, uploaderOnly, async (c) => {
-      const { episodeId } = v.parse(EpisodeParams, c.req.param());
-      const request = v.parse(UpdateEpisodeRequest, await c.req.json());
-      const updated = await this.catalogService.updateEpisode(episodeId, request);
-      return c.json(updated, HttpStatusCodes.OK);
-    });
+    router.patch(
+      catalogContract.updateEpisode.path,
+      uploaderOnly,
+      async (c) => {
+        const { episodeId } = v.parse(EpisodeParams, c.req.param());
+        const request = v.parse(UpdateEpisodeRequest, await c.req.json());
+        const updated = await this.catalogService.updateEpisode(
+          episodeId,
+          request,
+        );
+        return c.json(updated, HttpStatusCodes.OK);
+      },
+    );
+
+    router.get(
+      catalogContract.listEpisodeVideos.path,
+      uploaderOnly,
+      async (c) => {
+        const videos = await this.catalogService.listEpisodeVideos();
+        return c.json({ videos }, HttpStatusCodes.OK);
+      },
+    );
+
+    router.post(
+      catalogContract.addEpisodeVideo.path,
+      uploaderOnly,
+      async (c) => {
+        const { episodeId } = v.parse(EpisodeParams, c.req.param());
+        const input = v.parse(AddEpisodeVideoRequest, await c.req.json());
+        const video = await this.catalogService.addEpisodeVideo(
+          episodeId,
+          input,
+        );
+        return c.json(video, HttpStatusCodes.CREATED);
+      },
+    );
+
+    router.post(
+      catalogContract.removeEpisodeVideo.path,
+      uploaderOnly,
+      async (c) => {
+        const params = v.parse(EpisodeVideoParams, c.req.param());
+        const input = v.parse(RemoveEpisodeVideoRequest, await c.req.json());
+        const removed = await this.catalogService.removeEpisodeVideo(
+          params,
+          input,
+        );
+        return c.json({ removed }, HttpStatusCodes.OK);
+      },
+    );
+
+    router.post(
+      catalogContract.encodeEpisodeVideo.path,
+      uploaderOnly,
+      async (c) => {
+        const params = v.parse(EpisodeVideoParams, c.req.param());
+        const { preset } = v.parse(
+          EncodeEpisodeVideoRequest,
+          await c.req.json(),
+        );
+        const job = await this.videoEncoder.enqueue(params, preset);
+        return c.json(job, HttpStatusCodes.OK);
+      },
+    );
 
     router.post(
       catalogContract.addSubtitleTrack.path,

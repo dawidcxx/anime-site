@@ -1,0 +1,275 @@
+import * as fs from "node:fs/promises";
+import { basename, extname, resolve } from "node:path";
+import {
+  type EncodeVideoJob,
+  type EncodeVideoPreset,
+  type EpisodeVideoParams,
+  generateId,
+} from "@anime-site/common";
+import { inject, injectable } from "@needle-di/core";
+import { and, asc, eq } from "drizzle-orm";
+import { MediaService } from "@/features/media/MediaService";
+import { pendingVideoFileRemovalTable } from "@/features/media/model/pendingVideoFileRemovalTable";
+import { Logger } from "@/lib/Logger";
+import { Config } from "@/shared/Config";
+import { DB, type DrizzleDb } from "@/shared/Db";
+import type { OnDeinit } from "@/shared/OnDeinit";
+import type { OnInit } from "@/shared/OnInit";
+import { CatalogService } from "./CatalogService";
+import { encodeVideoJobTable } from "./model/encodeVideoJobTable";
+
+@injectable()
+export class VideoEncodeService implements OnInit, OnDeinit {
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private currentTick: Promise<void> | null = null;
+  private stopEncoding: (() => void) | null = null;
+  private stopping = false;
+
+  constructor(
+    private readonly db: DrizzleDb = inject(DB),
+    private readonly config: Config = inject(Config),
+    private readonly catalog: CatalogService = inject(CatalogService),
+    private readonly media: MediaService = inject(MediaService),
+  ) {}
+
+  async enqueue(
+    params: EpisodeVideoParams,
+    preset: EncodeVideoPreset,
+  ): Promise<EncodeVideoJob> {
+    return this.db.transaction(async (tx) => {
+      await this.catalog.lockEpisode(tx, params.episodeId);
+      await this.catalog.requireEpisodeVideo(tx, params);
+      const matchingJob = and(
+        eq(encodeVideoJobTable.inputVideoId, params.videoId),
+        eq(encodeVideoJobTable.preset, preset),
+      );
+      const [existing] = await tx
+        .select()
+        .from(encodeVideoJobTable)
+        .where(matchingJob);
+      if (existing?.status === "queued" || existing?.outputVideoId)
+        return existing;
+      if (existing) {
+        const [retried] = await tx
+          .update(encodeVideoJobTable)
+          .set({
+            // An old output might still be awaiting disk cleanup.
+            id: existing.status === "completed" ? generateId() : existing.id,
+            status: "queued",
+            error: null,
+            createdAt: new Date(),
+          })
+          .where(matchingJob)
+          .returning();
+        if (!retried) throw new Error("Could not retry the encode job");
+        return retried;
+      }
+      const [queued] = await tx
+        .insert(encodeVideoJobTable)
+        .values({
+          episodeId: params.episodeId,
+          inputVideoId: params.videoId,
+          preset,
+        })
+        .returning();
+      if (!queued) throw new Error("Could not queue the encode job");
+      return queued;
+    });
+  }
+
+  async init(): Promise<void> {
+    this.stopping = false;
+    this.timer = setInterval(() => void this.tick(), 3_000);
+    this.timer.unref?.();
+  }
+
+  async deinit(): Promise<void> {
+    this.stopping = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.stopEncoding?.();
+    await this.currentTick;
+  }
+
+  tick(): Promise<void> {
+    if (this.currentTick) return this.currentTick;
+    this.currentTick = this.removeCulledFile()
+      .catch((error: unknown) =>
+        logger.warn("Could not remove a culled video file", { error }),
+      )
+      .then(() => this.processJob())
+      .catch((error: unknown) => {
+        if (!this.stopping)
+          logger.warn("Could not process video encode job", { error });
+      })
+      .finally(() => {
+        this.currentTick = null;
+      });
+    return this.currentTick;
+  }
+
+  private async removeCulledFile(): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const [pending] = await tx
+        .select()
+        .from(pendingVideoFileRemovalTable)
+        .orderBy(asc(pendingVideoFileRemovalTable.storageKey))
+        .limit(1)
+        .for("update", { skipLocked: true });
+      if (!pending) return;
+      await this.media.removeStoredVideoFile(pending.storageKey);
+      await tx
+        .delete(pendingVideoFileRemovalTable)
+        .where(eq(pendingVideoFileRemovalTable.storageKey, pending.storageKey));
+    });
+  }
+
+  private async processJob(): Promise<void> {
+    if (this.stopping) return;
+    // Keep the claim until the output is published. A worker exit releases the
+    // row lock and leaves the job queued for the next worker.
+    await this.db.transaction(async (tx) => {
+      const [job] = await tx
+        .select()
+        .from(encodeVideoJobTable)
+        .where(eq(encodeVideoJobTable.status, "queued"))
+        .orderBy(
+          asc(encodeVideoJobTable.createdAt),
+          asc(encodeVideoJobTable.id),
+        )
+        .limit(1)
+        .for("update", { skipLocked: true });
+      if (!job) return;
+      const stagedPath = resolve(
+        this.media.uploadStagingDir,
+        `${generateId()}.encode.mp4`,
+      );
+      try {
+        const input = await this.catalog.requireEpisodeVideo(tx, {
+          episodeId: job.episodeId,
+          videoId: job.inputVideoId,
+        });
+        const source = await this.media.resolveMedia(input.mediaFileId, tx);
+        await fs.mkdir(this.media.uploadStagingDir, { recursive: true });
+        await this.encode(source.filePath, stagedPath);
+        if (this.stopping) throw new Error("Encode worker stopped");
+
+        await tx.transaction(async (publish) => {
+          const episode = await this.catalog.lockEpisode(
+            publish,
+            job.episodeId,
+          );
+          const currentInput = await this.catalog.requireEpisodeVideo(publish, {
+            episodeId: job.episodeId,
+            videoId: job.inputVideoId,
+          });
+          const stem = basename(
+            source.media.originalName,
+            extname(source.media.originalName),
+          );
+          const media = await this.media.registerGeneratedFile(
+            stagedPath,
+            {
+              kind: "video",
+              originalName: `${stem}-${job.preset}.mp4`,
+              contentType: "video/mp4",
+              extension: ".mp4",
+            },
+            publish,
+            job.id,
+          );
+          const output = await this.catalog.addEpisodeVideo(
+            job.episodeId,
+            {
+              mediaFileId: media.id,
+              audioLanguage:
+                currentInput.audioLanguage ?? episode.seriesLanguage,
+              label: job.preset,
+            },
+            publish,
+          );
+          await publish
+            .update(encodeVideoJobTable)
+            .set({ outputVideoId: output.id, status: "completed", error: null })
+            .where(eq(encodeVideoJobTable.id, job.id));
+        });
+      } catch (error) {
+        if (this.stopping) throw error;
+        await this.media.removeStoredVideoFile(`${job.id}.mp4`);
+        await tx
+          .update(encodeVideoJobTable)
+          .set({
+            status: "failed",
+            error: (error instanceof Error
+              ? error.message
+              : "Video encoding failed"
+            ).slice(0, 500),
+          })
+          .where(eq(encodeVideoJobTable.id, job.id));
+      } finally {
+        await fs.rm(stagedPath, { force: true });
+      }
+    });
+  }
+
+  private async encode(sourcePath: string, stagedPath: string): Promise<void> {
+    if (this.stopping) throw new Error("Encode worker stopped");
+    const child = Bun.spawn(
+      [
+        this.config.ffmpegPath,
+        "-nostdin",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-protocol_whitelist",
+        "file",
+        "-f",
+        "mov",
+        "-i",
+        sourcePath,
+        "-map",
+        "0:V:0",
+        "-map",
+        "0:a?",
+        "-vf",
+        "scale=-2:trunc(min(720\\,ih)/2)*2",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "medium",
+        "-crf",
+        "20",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-movflags",
+        "+faststart",
+        stagedPath,
+      ],
+      { stdout: "ignore", stderr: "pipe" },
+    );
+    this.stopEncoding = () => child.kill();
+    try {
+      const [code, stderr] = await Promise.all([
+        child.exited,
+        new Response(child.stderr).text(),
+      ]);
+      if (code !== 0) {
+        const detail = stderr.trim().split("\n").at(-1);
+        throw new Error(
+          detail
+            ? `Video encode failed: ${detail}`
+            : `Video encode failed (exit ${code})`,
+        );
+      }
+    } finally {
+      this.stopEncoding = null;
+    }
+  }
+}
+
+const logger = Logger.for(VideoEncodeService);

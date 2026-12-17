@@ -11,7 +11,7 @@ import { inject, injectable } from "@needle-di/core";
 import { eq } from "drizzle-orm";
 import { mediaUrl } from "@/features/catalog/CatalogService";
 import { Config } from "@/shared/Config";
-import { DB, type DrizzleDb } from "@/shared/Db";
+import { DB, type DrizzleDb, type DrizzleTransaction } from "@/shared/Db";
 import { OnInit } from "@/shared/OnInit";
 import {
   MediaNotFoundError,
@@ -205,6 +205,8 @@ export class MediaService implements OnInit {
       contentType: string;
       extension: string;
     },
+    db: DrizzleDb | DrizzleTransaction = this.db,
+    mediaId: Uuid = generateId(),
   ): Promise<MediaFile> {
     if (!/^\.[a-zA-Z0-9]{1,8}$/.test(input.extension)) {
       throw new UploadInvalidError("Invalid generated media extension");
@@ -220,13 +222,12 @@ export class MediaService implements OnInit {
       if (error instanceof UploadInvalidError) throw error;
       throw new UploadInvalidError("Generated media file is missing");
     }
-    const mediaId = generateId();
     const storageKey = `${mediaId}${input.extension}`;
     await fs.mkdir(this.filesDir, { recursive: true });
     const filePath = resolve(this.filesDir, storageKey);
     await fs.rename(stagedPath, filePath);
     try {
-      const [inserted] = await this.db
+      const [inserted] = await db
         .insert(mediaFileTable)
         .values({
           id: mediaId,
@@ -249,8 +250,15 @@ export class MediaService implements OnInit {
     return this.uploadsDir;
   }
 
-  async resolveMedia(mediaId: Uuid): Promise<ResolvedMedia> {
-    const [row] = await this.db
+  async removeStoredVideoFile(storageKey: string): Promise<void> {
+    await fs.rm(resolve(this.filesDir, storageKey), { force: true });
+  }
+
+  async resolveMedia(
+    mediaId: Uuid,
+    db: DrizzleDb | DrizzleTransaction = this.db,
+  ): Promise<ResolvedMedia> {
+    const [row] = await db
       .select()
       .from(mediaFileTable)
       .where(eq(mediaFileTable.id, mediaId))

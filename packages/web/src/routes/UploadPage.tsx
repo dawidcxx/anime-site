@@ -2,8 +2,8 @@ import {
   type AnimeLanguage,
   type SkipRangeInput,
   skipRangeLabel,
-  uuidFromString,
   type Uuid,
+  uuidFromString,
   validateSkipRanges,
 } from "@anime-site/common";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -40,6 +40,7 @@ export function UploadPage({ initialSeasonId }: { initialSeasonId?: string }) {
   );
   const [episodeNumber, setEpisodeNumber] = useState("1");
   const [episodeTitle, setEpisodeTitle] = useState("");
+  const [videoLabel, setVideoLabel] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const uploadedVideoId = useRef<Uuid | null>(null);
   const [subtitleRows, setSubtitleRows] = useState<SubtitleRow[]>([]);
@@ -150,6 +151,7 @@ export function UploadPage({ initialSeasonId }: { initialSeasonId?: string }) {
           title: episodeTitle.trim() || null,
           audioLanguage,
           videoMediaId: uploadedVideoId.current,
+          videoLabel: videoLabel.trim() || null,
         },
       });
       published = true;
@@ -329,6 +331,14 @@ export function UploadPage({ initialSeasonId }: { initialSeasonId?: string }) {
                   onChange={setAudioLanguage}
                 />
               )}
+              <label className="grid gap-2 text-sm font-medium">
+                Video label (optional)
+                <Input
+                  value={videoLabel}
+                  onChange={(event) => setVideoLabel(event.target.value)}
+                  placeholder="e.g. nyaa.si original or 720p"
+                />
+              </label>
             </section>
 
             <details className="rounded-2xl border border-line bg-surface">

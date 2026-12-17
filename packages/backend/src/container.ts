@@ -3,6 +3,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { CatalogApi } from "./features/catalog/CatalogApi";
 import { CatalogService } from "./features/catalog/CatalogService";
+import { VideoEncodeService } from "./features/catalog/VideoEncodeService";
 import { CommentsApi } from "./features/comments/CommentsApi";
 import { CommentsService } from "./features/comments/CommentsService";
 import { MediaApi } from "./features/media/MediaApi";
@@ -10,10 +11,10 @@ import { MediaService } from "./features/media/MediaService";
 import { MembersApi } from "./features/members/MembersApi";
 import { MembersService } from "./features/members/MembersService";
 import { MediaImportService } from "./features/snatcher/MediaImportService";
-import { SnatchJobService } from "./features/snatcher/SnatchJobService";
 import { SnatcherApi } from "./features/snatcher/SnatcherApi";
 import { SnatcherClient } from "./features/snatcher/SnatcherClient";
 import { SnatcherJobProcessor } from "./features/snatcher/SnatcherJobProcessor";
+import { SnatchJobService } from "./features/snatcher/SnatchJobService";
 import { TodosApi } from "./features/todos/TodosApi";
 import { Cache } from "./shared/Cache";
 import { Config } from "./shared/Config";
@@ -52,6 +53,7 @@ export function createContainer(): Container {
   // Features
   container.bind(MembersService);
   container.bind(CatalogService);
+  container.bind(VideoEncodeService);
   container.bind(MediaService);
   container.bind(CommentsService);
   container.bind(MembersApi);
@@ -74,6 +76,11 @@ export function createContainer(): Container {
   container.bind({
     multi: true,
     provide: OnInit,
+    useExisting: VideoEncodeService,
+  });
+  container.bind({
+    multi: true,
+    provide: OnInit,
     useExisting: SnatcherJobProcessor,
   });
   container.bind({
@@ -83,6 +90,11 @@ export function createContainer(): Container {
   });
 
   // De-initables
+  container.bind({
+    multi: true,
+    provide: OnDeinit,
+    useExisting: VideoEncodeService,
+  });
   container.bind({
     multi: true,
     provide: OnDeinit,

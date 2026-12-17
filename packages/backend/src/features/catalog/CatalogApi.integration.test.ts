@@ -11,6 +11,7 @@ import { DB, type DrizzleDb } from "@/shared/Db";
 import { getIntegrationTestContext } from "@/test/utils/integrationTestContext";
 import { CatalogApi } from "./CatalogApi";
 import { CatalogService } from "./CatalogService";
+import { VideoEncodeService } from "./VideoEncodeService";
 
 test("only the uploader can edit series details and episode properties", async () => {
   const ctx = await getIntegrationTestContext();
@@ -36,6 +37,7 @@ test("only the uploader can edit series details and episode properties", async (
     const api = new CatalogApi(
       catalog,
       new Config({ uploaderOidcSubject: "uploader" }),
+      ctx.container.get(VideoEncodeService),
     );
     const app = new Hono();
     app.use("*", async (c, next) => {
@@ -142,6 +144,16 @@ test("only the uploader can edit series details and episode properties", async (
       (await catalog.getEpisode({ episodeId: episode.id })).episode
         .audioLanguage,
     ).toBeNull();
+    expect(
+      await (
+        await app.request("/admin/episode-videos", {
+          headers: { "x-test-subject": "uploader" },
+        })
+      ).json(),
+    ).toMatchObject({
+      videos: [{ episodeId: episode.id, audioLanguage: "eng", sizeBytes: 10 }],
+    });
+    expect((await app.request("/admin/episode-videos")).status).toBe(403);
     expect((await updateEpisode("uploader", properties)).status).toBe(200);
     expect(
       (await catalog.getEpisode({ episodeId: episode.id })).episode,

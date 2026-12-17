@@ -22,6 +22,16 @@ export class EpisodeNotFoundError extends Error {
   }
 }
 
+@HttpError({ status: HttpStatusCodes.NOT_FOUND })
+export class EpisodeVideoNotFoundError extends Error {
+  constructor() {
+    super("Episode video not found");
+  }
+}
+
+@HttpError({ status: HttpStatusCodes.CONFLICT })
+export class EpisodeVideoConflictError extends Error {}
+
 @HttpError({ status: HttpStatusCodes.CONFLICT })
 export class SeasonNumberConflictError extends Error {
   constructor(public readonly params: { animeId: Uuid; seasonNumber: number }) {

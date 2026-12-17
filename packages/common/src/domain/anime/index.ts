@@ -1,6 +1,7 @@
 export * from "./Anime";
 export * from "./Episode";
 export * from "./EpisodeComment";
+export * from "./EpisodeVideo";
 export * from "./MediaFile";
 export * from "./MemberProfile";
 export * from "./Season";

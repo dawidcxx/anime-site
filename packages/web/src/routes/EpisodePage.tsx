@@ -1,8 +1,9 @@
-import { uuidFromString } from "@anime-site/common";
+import { type Uuid, uuidFromString } from "@anime-site/common";
 import { Link } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { animeLanguageLabels } from "@/components/AnimeLanguageSelect";
 import { CommentsSection } from "@/components/CommentsSection";
+import { EpisodeVideoSelect } from "@/components/EpisodeVideoSelect";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { VideoPlayer } from "@/components/VideoPlayer";
@@ -19,6 +20,13 @@ export function EpisodePage({ episodeId }: { episodeId: string }) {
       }),
   );
   const playRecordedRef = useRef(false);
+  const [selectedId, setSelectedId] = useState<Uuid>();
+  const video =
+    data?.videos.find(({ id }) => id === selectedId) ??
+    data?.videos.find(({ url }) => url === data.episode.videoUrl) ??
+    data?.videos[0];
+  const episodeTitle =
+    data?.episode.title ?? `Episode ${data?.episode.episodeNumber}`;
 
   useEffect(() => {
     playRecordedRef.current = false;
@@ -60,33 +68,40 @@ export function EpisodePage({ episodeId }: { episodeId: string }) {
       {data && (
         <>
           <div className="mt-5 mb-5 flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold">
-              {data.episode.title ?? `Episode ${data.episode.episodeNumber}`}
-            </h1>
+            <h1 className="text-2xl font-semibold">{episodeTitle}</h1>
             {data.episode.title && (
               <Badge variant="accent">
                 Episode {data.episode.episodeNumber}
               </Badge>
             )}
-            <Badge>
-              {
-                animeLanguageLabels[
-                  data.episode.audioLanguage ?? data.anime.language
-                ]
-              }{" "}
-              audio
-            </Badge>
+            {video && (
+              <Badge>{animeLanguageLabels[video.audioLanguage]} audio</Badge>
+            )}
           </div>
-          <VideoPlayer
-            key={data.episode.id}
-            videoUrl={data.episode.videoUrl}
-            subtitles={data.subtitles}
-            skipRanges={data.skipRanges}
-            onPlaybackStart={recordPlaybackStart}
-          />
-          <p className="mt-3 text-xs text-muted">
-            Your recent watches are visible to other signed-in members.
-          </p>
+          {video ? (
+            <>
+              <EpisodeVideoSelect
+                episodeTitle={episodeTitle}
+                videos={data.videos}
+                selected={video}
+                onChange={(video) => setSelectedId(video.id)}
+              />
+              <VideoPlayer
+                key={video.id}
+                videoUrl={video.url}
+                subtitles={data.subtitles}
+                skipRanges={data.skipRanges}
+                onPlaybackStart={recordPlaybackStart}
+              />
+              <p className="mt-3 text-xs text-muted">
+                Your recent watches are visible to other signed-in members.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-muted">
+              No video is available for this episode.
+            </p>
+          )}
           <CommentsSection key={data.episode.id} episodeId={data.episode.id} />
         </>
       )}

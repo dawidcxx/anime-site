@@ -18,8 +18,6 @@ export const episodeTable = sql.pgTable(
     audioLanguage: sql.text("audio_language").$type<AnimeLanguage>(),
     videoMediaId: sql
       .uuid("video_media_id")
-      .notNull()
-      .$type<Uuid>()
       .$type<Uuid>()
       .references(() => mediaFileTable.id),
     createdAt: sql

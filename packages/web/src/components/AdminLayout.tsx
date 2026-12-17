@@ -65,6 +65,13 @@ function AdminWorkspace() {
               Library
             </Link>
             <Link
+              to="/admin/videos"
+              className="library-nav-link"
+              activeProps={activeLink}
+            >
+              Video files
+            </Link>
+            <Link
               to="/admin/register"
               className="library-nav-link"
               activeProps={activeLink}

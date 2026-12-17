@@ -1,5 +1,6 @@
 import {
   array,
+  boolean,
   check,
   finite,
   InferOutput,
@@ -13,6 +14,11 @@ import {
 } from "valibot";
 import { Anime, AnimeLanguage } from "../domain/anime/Anime";
 import { Episode } from "../domain/anime/Episode";
+import {
+  EncodeVideoJob,
+  EncodeVideoPreset,
+  EpisodeVideo,
+} from "../domain/anime/EpisodeVideo";
 import { Season } from "../domain/anime/Season";
 import { SkipRange, SkipRangeKind } from "../domain/anime/SkipRange";
 import { SubtitleTrack } from "../domain/anime/SubtitleTrack";
@@ -57,6 +63,7 @@ export const EpisodeDetailResponse = object({
   episode: Episode,
   season: Season,
   anime: Anime,
+  videos: array(EpisodeVideo),
   subtitles: array(SubtitleTrack),
   skipRanges: array(SkipRange),
 });
@@ -103,16 +110,52 @@ export const CreateEpisodeRequest = object({
   title: nullable(NonEmptyString),
   videoMediaId: Uuid,
   audioLanguage: optional(Episode.entries.audioLanguage),
+  videoLabel: optional(EpisodeVideo.entries.label),
 });
 
 export type CreateEpisodeRequest = InferOutput<typeof CreateEpisodeRequest>;
 
 export const UpdateEpisodeRequest = object({
   title: Episode.entries.title,
-  audioLanguage: Episode.entries.audioLanguage,
+  audioLanguage: optional(Episode.entries.audioLanguage),
 });
 
 export type UpdateEpisodeRequest = InferOutput<typeof UpdateEpisodeRequest>;
+
+export const EpisodeVideoParams = object({
+  ...EpisodeParams.entries,
+  videoId: Uuid,
+});
+export type EpisodeVideoParams = InferOutput<typeof EpisodeVideoParams>;
+
+export const AddEpisodeVideoRequest = object({
+  mediaFileId: Uuid,
+  audioLanguage: AnimeLanguage,
+  label: EpisodeVideo.entries.label,
+});
+export type AddEpisodeVideoRequest = InferOutput<typeof AddEpisodeVideoRequest>;
+
+export const RemoveEpisodeVideoRequest = object({
+  confirmLastForLanguage: boolean(),
+  confirmLastForEpisode: boolean(),
+});
+export type RemoveEpisodeVideoRequest = InferOutput<
+  typeof RemoveEpisodeVideoRequest
+>;
+
+export const EncodeEpisodeVideoRequest = object({
+  preset: EncodeVideoPreset,
+});
+
+export const AdminEpisodeVideo = object({
+  ...EpisodeVideo.entries,
+  episodeTitle: NonEmptyString,
+  animeTitle: NonEmptyString,
+  seasonNumber: Season.entries.seasonNumber,
+  episodeNumber: Episode.entries.episodeNumber,
+  encodeJob: nullable(EncodeVideoJob),
+});
+export type AdminEpisodeVideo = InferOutput<typeof AdminEpisodeVideo>;
 
 export const CreateSubtitleTrackRequest = object({
   languageTag: NonEmptyString,
@@ -209,6 +252,32 @@ export const catalogContract = {
     params: EpisodeParams,
     request: UpdateEpisodeRequest,
     response: Episode,
+  },
+  listEpisodeVideos: {
+    method: "GET",
+    path: "/admin/episode-videos",
+    response: object({ videos: array(AdminEpisodeVideo) }),
+  },
+  addEpisodeVideo: {
+    method: "POST",
+    path: "/episodes/:episodeId/videos",
+    params: EpisodeParams,
+    request: AddEpisodeVideoRequest,
+    response: EpisodeVideo,
+  },
+  removeEpisodeVideo: {
+    method: "POST",
+    path: "/episodes/:episodeId/videos/:videoId/remove",
+    params: EpisodeVideoParams,
+    request: RemoveEpisodeVideoRequest,
+    response: object({ removed: boolean() }),
+  },
+  encodeEpisodeVideo: {
+    method: "POST",
+    path: "/episodes/:episodeId/videos/:videoId/encode",
+    params: EpisodeVideoParams,
+    request: EncodeEpisodeVideoRequest,
+    response: EncodeVideoJob,
   },
   addSubtitleTrack: {
     method: "POST",

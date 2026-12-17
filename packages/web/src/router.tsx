@@ -10,6 +10,7 @@ import { AdminAnimePage } from "./routes/AdminAnimePage";
 import { AdminEpisodePage } from "./routes/AdminEpisodePage";
 import { AdminLibraryPage } from "./routes/AdminLibraryPage";
 import { AdminSeasonPage } from "./routes/AdminSeasonPage";
+import { AdminVideosPage } from "./routes/AdminVideosPage";
 import { CatalogPage } from "./routes/CatalogPage";
 import { Components, Compositions, DesignPage } from "./routes/DesignPage";
 import { EpisodePage } from "./routes/EpisodePage";
@@ -109,6 +110,12 @@ const adminEpisodeRoute = createRoute({
     const { episodeId } = adminEpisodeRoute.useParams();
     return <AdminEpisodePage key={episodeId} episodeId={episodeId} />;
   },
+});
+
+const adminVideosRoute = createRoute({
+  getParentRoute: () => adminGroup,
+  path: "admin/videos",
+  component: AdminVideosPage,
 });
 
 function uploadSearch(search: Record<string, unknown>): { seasonId?: string } {
@@ -224,6 +231,7 @@ const routeTree = rootRoute.addChildren([
       adminAnimeRoute,
       adminSeasonRoute,
       adminEpisodeRoute,
+      adminVideosRoute,
       uploadRoute,
       registerRoute,
       legacyUploadRoute,
