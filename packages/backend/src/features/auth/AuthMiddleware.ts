@@ -11,6 +11,8 @@ export class AuthMiddleware {
   ) {}
 
   loadSession: MiddlewareHandler = async (c, next) => {
+    if (c.get("member")) return next();
+
     try {
       const safeMethod = c.req.method === "GET" || c.req.method === "HEAD";
       const identity = await this.session.isValid(c);
@@ -30,7 +32,7 @@ export class AuthMiddleware {
   };
 }
 
-function signInRequired(c: Context) {
+export function signInRequired(c: Context) {
   return c.json({ message: "Sign-in required" }, 401);
 }
 

@@ -103,6 +103,19 @@ export class Config {
     return fromEnv && fromEnv.length > 0 ? fromEnv : undefined;
   }
 
+  public get systemApiTokens(): readonly string[] {
+    const raw = process.env.SYSTEM_API_TOKENS?.trim();
+    const tokens =
+      this.overridesMap.systemApiTokens ??
+      (raw ? raw.split(",").map((token) => token.trim()) : []);
+    if (tokens.some((token) => !/^[A-Za-z0-9._~+/-]{32,}=*$/.test(token))) {
+      throw new Error(
+        "SYSTEM_API_TOKENS must be a comma-separated list of bearer tokens of at least 32 characters",
+      );
+    }
+    return tokens;
+  }
+
   public get maxVideoUploadBytes(): number {
     if (!isNil(this.overridesMap.maxVideoUploadBytes)) {
       return this.overridesMap.maxVideoUploadBytes;

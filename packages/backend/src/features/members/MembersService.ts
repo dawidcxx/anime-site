@@ -28,6 +28,14 @@ import {
 export class MembersService {
   constructor(private readonly db: DrizzleDb = inject(DB)) {}
 
+  async ensureSystemMember(): Promise<MemberProfile> {
+    return this.resolveMember({
+      issuer: "anime-site:system",
+      subject: "system",
+      displayName: "System",
+    });
+  }
+
   async resolveMember(identity: OidcIdentity): Promise<MemberProfile> {
     const existing = await this.db
       .select()

@@ -8,6 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { secureHeaders } from "hono/secure-headers";
 import { mountAuth } from "@/features/auth/AuthApi";
+import { systemTokenAuth } from "@/features/auth/SystemTokenAuth";
 import { CatalogApi } from "@/features/catalog/CatalogApi";
 import { CommentsApi } from "@/features/comments/CommentsApi";
 import { MediaApi } from "@/features/media/MediaApi";
@@ -41,7 +42,7 @@ export class HttpServer implements OnDeinit, OnInit {
 
   async init() {
     invariant(this.serverRef === null, "Must not call .init() twice");
-    const app = this.buildRoutes();
+    const app = await this.buildRoutes();
 
     this.serverRef = serve({
       fetch: app.fetch,
@@ -65,13 +66,18 @@ export class HttpServer implements OnDeinit, OnInit {
     }
   }
 
-  private buildRoutes() {
+  private async buildRoutes() {
     const app = new Hono();
     const api = new Hono();
 
     app.use("*", requestObservability());
     app.use("*", secureHeaders());
     const oidc = readOidcConfig(process.env);
+    const systemApiTokens = this.config.systemApiTokens;
+    const systemMember = systemApiTokens.length
+      ? await this.membersService.ensureSystemMember()
+      : undefined;
+    app.use("/api/*", systemTokenAuth(systemApiTokens, systemMember));
     if (oidc) {
       mountAuth(app, oidc, (identity) =>
         this.membersService.resolveMember(identity),
@@ -79,6 +85,7 @@ export class HttpServer implements OnDeinit, OnInit {
     } else {
       // Local development without OIDC configured: open access with a local identity.
       app.use("*", async (c, next) => {
+        if (c.get("member")) return next();
         const identity = {
           issuer: "local-dev",
           subject: this.config.uploaderOidcSubject ?? "local-dev",

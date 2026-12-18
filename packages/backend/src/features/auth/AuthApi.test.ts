@@ -1,10 +1,19 @@
 import { expect, spyOn, test } from "bun:test";
-import { signInPath, uuidFromString } from "@anime-site/common";
+import {
+  type MemberProfile,
+  signInPath,
+  uuidFromString,
+} from "@anime-site/common";
 import { Hono } from "hono";
 import { calculatePKCECodeChallenge } from "openid-client";
+import { MembersService } from "@/features/members/MembersService";
+import { Config } from "@/shared/Config";
 import { readOidcConfig } from "@/shared/OidcConfig";
+import { getIntegrationTestContext } from "@/test/utils/integrationTestContext";
 import { mountAuth } from "./AuthApi";
-import { requireMember } from "./AuthMiddleware";
+import { getSignedInMember, requireMember } from "./AuthMiddleware";
+import { requireUploader } from "./RequireUploader";
+import { systemTokenAuth } from "./SystemTokenAuth";
 
 test("disables OIDC only when all settings are absent", () => {
   expect(readOidcConfig({})).toBeUndefined();
@@ -16,6 +25,70 @@ test("disables OIDC only when all settings are absent", () => {
     }),
   ).toThrow("OIDC_SESSION_SECRET is required");
 });
+
+test("System bearer tokens share a persisted member without uploader rights", async () => {
+  const ctx = await getIntegrationTestContext();
+  try {
+    const members = ctx.container.get(MembersService);
+    const system = await members.ensureSystemMember();
+    expect(await members.ensureSystemMember()).toEqual(system);
+    expect(await members.getProfile(system.id)).toEqual(system);
+    await verifySystemAccess(system);
+  } finally {
+    await ctx.dispose();
+  }
+});
+
+async function verifySystemAccess(system: MemberProfile) {
+  const app = new Hono();
+  const first = "a".repeat(32);
+  const second = "b".repeat(32);
+  const config = new Config({
+    systemApiTokens: [first, second],
+    uploaderOidcSubject: "system",
+  });
+  app.use("/api/*", systemTokenAuth(config.systemApiTokens, system));
+  mountAuth(
+    app,
+    {
+      issuer: new URL("https://issuer.example/"),
+      origin: "https://anime.example",
+      clientId: "anime",
+      clientSecret: "client secret",
+      sessionSecret: "dev-only-session-secret-of-at-least-32-characters",
+    },
+    async () => {
+      throw new Error("System token requests should not resolve OIDC members");
+    },
+  );
+  app.on(["GET", "POST"], "/api/member", requireMember, (c) =>
+    c.json(getSignedInMember(c)),
+  );
+  app.post("/api/admin", requireUploader(config), (c) => c.text("admin"));
+  app.get("/page", requireMember, (c) => c.text("page"));
+
+  for (const [method, token] of [["GET", first], ["POST", second]]) {
+    const result = await app.request("/api/member", {
+      method,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({
+      id: system.id,
+      displayName: "System",
+    });
+  }
+  const headers = { authorization: `Bearer ${first}` };
+  expect(
+    (await app.request("/api/admin", { headers, method: "POST" })).status,
+  ).toBe(403);
+  expect((await app.request("/page", { headers })).status).toBe(401);
+  expect(
+    (await app.request("/api/member", {
+      headers: { authorization: `Bearer ${"c".repeat(32)}` },
+    })).status,
+  ).toBe(401);
+}
 
 test("allows guest reads and requires sign-in for member actions", async () => {
   const issuer = new URL("https://issuer.example/");
