@@ -234,7 +234,7 @@ export function SnatcherNewPage() {
         },
       });
       navigate({
-        to: "/snatcher/jobs/$jobId",
+        to: "/jobs/$jobId",
         params: { jobId: created.id },
       });
     } catch (error) {
@@ -265,10 +265,7 @@ export function SnatcherNewPage() {
             seeded.
           </p>
         </div>
-        <Link
-          to="/snatcher/jobs"
-          className={buttonClasses("ghost", "sm")}
-        >
+        <Link to="/jobs" className={buttonClasses("ghost", "sm")}>
           View jobs
         </Link>
       </div>

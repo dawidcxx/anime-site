@@ -22,6 +22,7 @@ import {
 import { Season } from "../domain/anime/Season";
 import { SkipRange, SkipRangeKind } from "../domain/anime/SkipRange";
 import { SubtitleTrack } from "../domain/anime/SubtitleTrack";
+import { JsDate } from "../domain/core/JsDate";
 import { Uuid } from "../domain/core/Uuid";
 import { NonEmptyString } from "./schemas";
 
@@ -166,6 +167,18 @@ export const AdminEpisodeVideo = object({
 });
 export type AdminEpisodeVideo = InferOutput<typeof AdminEpisodeVideo>;
 
+export const AdminEncodeVideoJob = object({
+  ...EncodeVideoJob.entries,
+  episodeId: Uuid,
+  episodeTitle: NonEmptyString,
+  animeTitle: NonEmptyString,
+  seasonNumber: Season.entries.seasonNumber,
+  episodeNumber: Episode.entries.episodeNumber,
+  inputFilename: nullable(NonEmptyString),
+  createdAt: JsDate,
+});
+export type AdminEncodeVideoJob = InferOutput<typeof AdminEncodeVideoJob>;
+
 export const CreateSubtitleTrackRequest = object({
   languageTag: NonEmptyString,
   label: NonEmptyString,
@@ -294,6 +307,11 @@ export const catalogContract = {
     params: EpisodeVideoParams,
     request: EncodeEpisodeVideoRequest,
     response: EncodeVideoJob,
+  },
+  listEncodeVideoJobs: {
+    method: "GET",
+    path: "/admin/encode-jobs",
+    response: object({ jobs: array(AdminEncodeVideoJob) }),
   },
   addSubtitleTrack: {
     method: "POST",

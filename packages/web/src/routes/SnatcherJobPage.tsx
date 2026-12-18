@@ -56,10 +56,7 @@ export function SnatcherJobPage({ jobId }: { jobId: string }) {
 
   return (
     <main className="mx-auto w-full min-w-0 max-w-4xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12">
-      <Link
-        to="/snatcher/jobs"
-        className="text-sm text-muted hover:text-foreground"
-      >
+      <Link to="/jobs" className="text-sm text-muted hover:text-foreground">
         ← Back to jobs
       </Link>
 
@@ -99,8 +96,8 @@ export function SnatcherJobPage({ jobId }: { jobId: string }) {
                   aria-label="Job download progress"
                 />
                 <p className="mt-1 text-xs text-muted">
-                  {formatPercent(percent)} · {formatBytes(job.downloadedBytes)} /{" "}
-                  {formatBytes(job.sizeBytes)}
+                  {formatPercent(percent)} · {formatBytes(job.downloadedBytes)}{" "}
+                  / {formatBytes(job.sizeBytes)}
                 </p>
               </div>
             )}
@@ -199,58 +196,78 @@ export function SnatcherJobPage({ jobId }: { jobId: string }) {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
-            <h2 className="text-lg font-semibold">Episode assignments</h2>
-            <ul className="mt-3 space-y-2">
-              {job.assignments.map((assignment) => (
-                <li
-                  key={assignment.fileIndex}
-                  className="rounded-xl border border-line bg-background/40 p-3"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="text-xs break-all text-muted">
-                        {assignment.relativePath}
-                      </p>
-                      <p className="mt-1 font-medium">
-                        {seasonDestinationLabel(
-                          assignment.seasonId,
-                          catalog?.anime,
-                        )}{" "}
-                        · Episode {assignment.episodeNumber}
-                      </p>
-                    </div>
-                    <Badge
-                      variant={
-                        assignment.status === "published"
-                          ? "success"
-                          : assignment.status === "failed"
-                            ? "danger"
-                            : assignment.status === "processing"
-                              ? "accent"
-                              : "neutral"
-                      }
-                    >
-                      {assignment.status}
-                    </Badge>
-                  </div>
-                  {assignment.error && (
-                    <p className="mt-2 text-sm text-danger">
-                      {assignment.error}
-                    </p>
-                  )}
-                  {assignment.episodeId && (
-                    <Link
-                      to="/episodes/$episodeId"
-                      params={{ episodeId: assignment.episodeId }}
-                      className="mt-2 inline-block text-sm font-semibold text-primary underline"
-                    >
-                      Open published episode
-                    </Link>
-                  )}
-                </li>
-              ))}
-            </ul>
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold" id="episode-assignments">
+              Episode assignments
+            </h2>
+            <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+              <table
+                className="w-full min-w-[36rem] text-left text-sm"
+                aria-labelledby="episode-assignments"
+              >
+                <thead className="border-b border-line bg-raised/50 text-xs font-medium text-muted">
+                  <tr>
+                    <th scope="col" className="px-4 py-2">
+                      File
+                    </th>
+                    <th scope="col" className="px-4 py-2">
+                      Destination
+                    </th>
+                    <th scope="col" className="px-4 py-2">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {job.assignments.map((assignment) => {
+                    const destination = `${seasonDestinationLabel(assignment.seasonId, catalog?.anime)} · Episode ${assignment.episodeNumber}`;
+                    return (
+                      <tr key={assignment.fileIndex}>
+                        <th
+                          scope="row"
+                          className="max-w-80 px-4 py-2 text-xs font-normal wrap-anywhere"
+                        >
+                          {assignment.relativePath}
+                          {assignment.error && (
+                            <p className="mt-1 text-danger">
+                              {assignment.error}
+                            </p>
+                          )}
+                        </th>
+                        <td className="px-4 py-2">
+                          {assignment.episodeId ? (
+                            <Link
+                              to="/episodes/$episodeId"
+                              params={{ episodeId: assignment.episodeId }}
+                              className="text-primary underline"
+                            >
+                              {destination}
+                            </Link>
+                          ) : (
+                            destination
+                          )}
+                        </td>
+                        <td className="px-4 py-2">
+                          <Badge
+                            variant={
+                              assignment.status === "published"
+                                ? "success"
+                                : assignment.status === "failed"
+                                  ? "danger"
+                                  : assignment.status === "processing"
+                                    ? "accent"
+                                    : "neutral"
+                            }
+                          >
+                            {assignment.status}
+                          </Badge>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </section>
         </div>
       )}

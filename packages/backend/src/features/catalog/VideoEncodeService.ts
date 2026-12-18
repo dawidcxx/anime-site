@@ -1,14 +1,16 @@
 import * as fs from "node:fs/promises";
 import { basename, extname, resolve } from "node:path";
 import {
+  type AdminEncodeVideoJob,
   type EncodeVideoJob,
   type EncodeVideoPreset,
   type EpisodeVideoParams,
   generateId,
 } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { MediaService } from "@/features/media/MediaService";
+import { mediaFileTable } from "@/features/media/model/mediaFileTable";
 import { pendingVideoFileRemovalTable } from "@/features/media/model/pendingVideoFileRemovalTable";
 import { Logger } from "@/lib/Logger";
 import { Config } from "@/shared/Config";
@@ -16,7 +18,11 @@ import { DB, type DrizzleDb } from "@/shared/Db";
 import type { OnDeinit } from "@/shared/OnDeinit";
 import type { OnInit } from "@/shared/OnInit";
 import { CatalogService } from "./CatalogService";
+import { animeTable } from "./model/animeTable";
 import { encodeVideoJobTable } from "./model/encodeVideoJobTable";
+import { episodeTable } from "./model/episodeTable";
+import { episodeVideoTable } from "./model/episodeVideoTable";
+import { seasonTable } from "./model/seasonTable";
 
 @injectable()
 export class VideoEncodeService implements OnInit, OnDeinit {
@@ -31,6 +37,42 @@ export class VideoEncodeService implements OnInit, OnDeinit {
     private readonly catalog: CatalogService = inject(CatalogService),
     private readonly media: MediaService = inject(MediaService),
   ) {}
+
+  async listJobs(): Promise<AdminEncodeVideoJob[]> {
+    const rows = await this.db
+      .select({
+        job: encodeVideoJobTable,
+        animeTitle: animeTable.title,
+        episodeTitle: episodeTable.title,
+        episodeNumber: episodeTable.episodeNumber,
+        seasonNumber: seasonTable.seasonNumber,
+        inputFilename: mediaFileTable.originalName,
+      })
+      .from(encodeVideoJobTable)
+      .innerJoin(
+        episodeTable,
+        eq(episodeTable.id, encodeVideoJobTable.episodeId),
+      )
+      .innerJoin(seasonTable, eq(seasonTable.id, episodeTable.seasonId))
+      .innerJoin(animeTable, eq(animeTable.id, seasonTable.animeId))
+      .leftJoin(
+        episodeVideoTable,
+        eq(episodeVideoTable.id, encodeVideoJobTable.inputVideoId),
+      )
+      .leftJoin(
+        mediaFileTable,
+        eq(mediaFileTable.id, episodeVideoTable.mediaFileId),
+      )
+      .orderBy(
+        desc(encodeVideoJobTable.createdAt),
+        asc(encodeVideoJobTable.id),
+      );
+    return rows.map(({ job, episodeTitle, ...details }) => ({
+      ...job,
+      ...details,
+      episodeTitle: episodeTitle ?? `Episode ${details.episodeNumber}`,
+    }));
+  }
 
   async enqueue(
     params: EpisodeVideoParams,

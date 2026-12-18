@@ -112,6 +112,17 @@ test.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))(
       if (!output) throw new Error("Missing encode output");
       expect(output).toMatchObject({ audioLanguage: "JPY", label: "720p" });
       expect(output.sizeBytes).toBeGreaterThan(0);
+      expect(await worker.listJobs()).toMatchObject([
+        {
+          id: completed.id,
+          episodeId: episode.id,
+          episodeTitle: "Episode 1",
+          animeTitle: "Encode test",
+          inputFilename: "episode.mp4",
+          outputVideoId: output.id,
+          status: "completed",
+        },
+      ]);
       const { filePath: outputPath } = await media.resolveMedia(
         output.mediaFileId,
       );
@@ -144,6 +155,14 @@ test.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))(
       expect((await catalog.getEpisode(episodeParams)).episode.videoUrl).toBe(
         output.url,
       );
+      expect(await worker.listJobs()).toMatchObject([
+        {
+          id: completed.id,
+          inputFilename: null,
+          outputVideoId: output.id,
+          status: "completed",
+        },
+      ]);
 
       const outputParams = { ...episodeParams, videoId: output.id };
       await expect(

@@ -72,6 +72,13 @@ function AdminWorkspace() {
               Video files
             </Link>
             <Link
+              to="/jobs"
+              className="library-nav-link"
+              activeProps={activeLink}
+            >
+              Jobs
+            </Link>
+            <Link
               to="/admin/register"
               className="library-nav-link"
               activeProps={activeLink}
@@ -97,13 +104,6 @@ function AdminWorkspace() {
                   activeProps={activeLink}
                 >
                   Snatcher
-                </Link>
-                <Link
-                  to="/snatcher/jobs"
-                  className={snatcherLink}
-                  activeProps={activeLink}
-                >
-                  Jobs
                 </Link>
                 <Link
                   to="/snatcher/seeding"

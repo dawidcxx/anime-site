@@ -155,6 +155,12 @@ test("only the uploader can edit series details and episode properties", async (
       videos: [{ episodeId: episode.id, audioLanguage: "eng", sizeBytes: 10 }],
     });
     expect((await app.request("/admin/episode-videos")).status).toBe(403);
+    expect((await app.request("/admin/encode-jobs")).status).toBe(403);
+    const encodeJobs = await app.request("/admin/encode-jobs", {
+      headers: { "x-test-subject": "uploader" },
+    });
+    expect(encodeJobs.status).toBe(200);
+    expect(await encodeJobs.json()).toEqual({ jobs: [] });
     expect((await updateEpisode("uploader", properties)).status).toBe(200);
     expect(
       (await catalog.getEpisode({ episodeId: episode.id })).episode,

@@ -3,6 +3,7 @@ import {
   createRoute,
   createRouter,
   Link,
+  redirect,
 } from "@tanstack/react-router";
 import { AdminLayout } from "./components/AdminLayout";
 import { LibraryLayout } from "./components/LibraryLayout";
@@ -14,11 +15,11 @@ import { AdminVideosPage } from "./routes/AdminVideosPage";
 import { CatalogPage } from "./routes/CatalogPage";
 import { Components, Compositions, DesignPage } from "./routes/DesignPage";
 import { EpisodePage } from "./routes/EpisodePage";
+import { JobsPage } from "./routes/JobsPage";
 import { ProfilePage } from "./routes/ProfilePage";
 import { RegisterAnimePage } from "./routes/RegisterAnimePage";
 import { SeasonPage } from "./routes/SeasonPage";
 import { SnatcherJobPage } from "./routes/SnatcherJobPage";
-import { SnatcherJobsPage } from "./routes/SnatcherJobsPage";
 import { SnatcherNewPage } from "./routes/SnatcherNewPage";
 import { SnatcherSeedingPage } from "./routes/SnatcherSeedingPage";
 import { UploadPage } from "./routes/UploadPage";
@@ -175,18 +176,34 @@ const snatcherNewRoute = createRoute({
   component: SnatcherNewPage,
 });
 
-const snatcherJobsRoute = createRoute({
+const jobsRoute = createRoute({
   getParentRoute: () => adminGroup,
-  path: "snatcher/jobs",
-  component: SnatcherJobsPage,
+  path: "jobs",
+  component: JobsPage,
 });
 
 const snatcherJobRoute = createRoute({
   getParentRoute: () => adminGroup,
-  path: "snatcher/jobs/$jobId",
+  path: "jobs/$jobId",
   component: function SnatcherJobRoute() {
     const { jobId } = snatcherJobRoute.useParams();
     return <SnatcherJobPage jobId={jobId} />;
+  },
+});
+
+const legacySnatcherJobsRoute = createRoute({
+  getParentRoute: () => adminGroup,
+  path: "snatcher/jobs",
+  beforeLoad: () => {
+    throw redirect({ to: "/jobs", replace: true });
+  },
+});
+
+const legacySnatcherJobRoute = createRoute({
+  getParentRoute: () => adminGroup,
+  path: "snatcher/jobs/$jobId",
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/jobs/$jobId", params, replace: true });
   },
 });
 
@@ -237,8 +254,10 @@ const routeTree = rootRoute.addChildren([
       legacyUploadRoute,
       legacyRegisterRoute,
       snatcherNewRoute,
-      snatcherJobsRoute,
+      jobsRoute,
       snatcherJobRoute,
+      legacySnatcherJobsRoute,
+      legacySnatcherJobRoute,
       snatcherSeedingRoute,
     ]),
   ]),

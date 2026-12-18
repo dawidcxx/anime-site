@@ -10,14 +10,13 @@ import { toErrorMessage } from "@/lib/media";
 import { torrentStateLabel, torrentStateVariant } from "@/lib/snatch";
 
 export function SnatcherSeedingPage() {
-  const {
-    data,
-    error,
-    isLoading,
-    reload,
-  } = useLoading("snatcher:torrents", () => snatcherApi.listTorrents(), {
-    refreshInterval: 3000,
-  });
+  const { data, error, isLoading, reload } = useLoading(
+    "snatcher:torrents",
+    () => snatcherApi.listTorrents(),
+    {
+      refreshInterval: 3000,
+    },
+  );
   const { data: jobsData } = useLoading(
     "snatcher:jobs",
     () => snatcherApi.listJobs(),
@@ -57,7 +56,7 @@ export function SnatcherSeedingPage() {
   };
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-5xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12">
+    <main className="mx-auto w-full min-w-0 max-w-6xl px-5 pt-8 pb-12 sm:px-8">
       <div>
         <p className="text-xs tracking-widest text-primary uppercase">
           Snatcher
@@ -78,7 +77,9 @@ export function SnatcherSeedingPage() {
           {actionError}
         </Alert>
       )}
-      {isLoading && <p className="mt-5 text-sm text-muted">Loading torrents…</p>}
+      {isLoading && (
+        <p className="mt-5 text-sm text-muted">Loading torrents…</p>
+      )}
 
       {!isLoading && !error && (
         <div className="mt-5 flex flex-wrap gap-2 text-xs text-muted">
@@ -93,175 +94,181 @@ export function SnatcherSeedingPage() {
         <Alert className="mt-5">No torrents have been fetched yet.</Alert>
       )}
 
-      <ul className="mt-5 space-y-3">
-        {torrents.map((torrent) => {
-          const relatedJobs = jobs.filter(
-            (job) => job.infoHash === torrent.infoHash,
-          );
-          const percent =
-            torrent.sizeBytes > 0
-              ? Math.min(1, torrent.downloadedBytes / torrent.sizeBytes)
-              : 0;
-          const working = workingHash === torrent.infoHash;
-          const finished = torrent.downloadedBytes >= torrent.sizeBytes;
-          return (
-            <li
-              key={torrent.infoHash}
-              className="rounded-xl border border-line bg-surface p-4 sm:p-5"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="font-semibold wrap-anywhere">
-                    {torrent.title}
-                  </h2>
-                  <p className="mt-1 text-sm text-muted">
-                    Release{" "}
-                    <a
-                      href={`https://nyaa.si/view/${torrent.releaseId}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-primary underline"
-                    >
-                      {torrent.releaseId} ↗
-                    </a>{" "}
-                    · {formatBytes(torrent.sizeBytes)}
-                  </p>
-                </div>
-                <Badge variant={torrentStateVariant(torrent.state)}>
-                  {torrentStateLabel(torrent.state)}
-                </Badge>
-              </div>
-
-              {!finished && torrent.state !== "stopped" && (
-                <div className="mt-3">
-                  <progress
-                    className="h-2 w-full accent-primary"
-                    value={percent}
-                    max={1}
-                    aria-label="Torrent download progress"
-                  />
-                  <p className="mt-1 text-xs text-muted">
-                    {formatPercent(percent)} ·{" "}
-                    {formatBytes(torrent.downloadedBytes)} /{" "}
-                    {formatBytes(torrent.sizeBytes)}
-                  </p>
-                </div>
-              )}
-
-              {torrent.error && (
-                <p className="mt-3 text-sm text-danger">{torrent.error}</p>
-              )}
-
-              <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-                <div>
-                  <dt className="text-xs text-muted">Downloaded</dt>
-                  <dd className="mt-0.5">
-                    {formatBytes(torrent.downloadedBytes)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted">Uploaded</dt>
-                  <dd className="mt-0.5">
-                    {formatBytes(torrent.uploadedBytes)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted">Ratio</dt>
-                  <dd className="mt-0.5">{torrent.ratio.toFixed(2)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted">Peers / speed</dt>
-                  <dd className="mt-0.5">
-                    {torrent.peers} · {formatSpeed(torrent.uploadSpeed)}
-                  </dd>
-                </div>
-              </dl>
-
-              {relatedJobs.length > 0 && (
-                <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
-                  <span>Jobs:</span>
-                  {relatedJobs.map((job) => (
-                    <Link
-                      key={job.id}
-                      to="/snatcher/jobs/$jobId"
-                      params={{ jobId: job.id }}
-                      className="rounded-md border border-line bg-background/40 px-2 py-1 text-foreground hover:border-primary/50"
-                    >
-                      {job.releaseTitle} · {job.status}
-                    </Link>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-4 flex flex-wrap gap-2">
-                {torrent.state === "paused" && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={working}
-                    onClick={() =>
-                      void runAction(torrent.infoHash, () =>
-                        snatcherApi.resumeTorrent({
-                          params: { infoHash: torrent.infoHash },
-                        }),
-                      )
-                    }
-                  >
-                    Resume
-                  </Button>
-                )}
-                {(torrent.state === "seeding" ||
-                  torrent.state === "downloading" ||
-                  torrent.state === "checking") && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={working}
-                    onClick={() =>
-                      void runAction(torrent.infoHash, () =>
-                        snatcherApi.pauseTorrent({
-                          params: { infoHash: torrent.infoHash },
-                        }),
-                      )
-                    }
-                  >
-                    Pause
-                  </Button>
-                )}
-                {torrent.state !== "stopped" && (
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    disabled={working}
-                    onClick={() => {
-                      if (
-                        typeof window !== "undefined" &&
-                        !window.confirm(
-                          "Stop seeding this torrent? Downloaded files and published episodes will remain in the library.",
-                        )
-                      ) {
-                        return;
-                      }
-                      void runAction(torrent.infoHash, () =>
-                        snatcherApi.stopTorrent({
-                          params: { infoHash: torrent.infoHash },
-                        }),
-                      );
-                    }}
-                  >
-                    Stop seeding
-                  </Button>
-                )}
-                {torrent.state === "stopped" && (
-                  <p className="text-xs text-muted">
-                    Stopped. Published episodes remain in the library.
-                  </p>
-                )}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      {torrents.length > 0 && (
+        <div className="mt-5 overflow-x-auto rounded-xl border border-line bg-surface">
+          <table
+            className="w-full min-w-[50rem] text-left text-sm"
+            aria-label="Seeding torrents"
+          >
+            <thead className="border-b border-line bg-raised/50 text-xs font-medium text-muted">
+              <tr>
+                <th scope="col" className="px-4 py-2">
+                  Torrent
+                </th>
+                <th scope="col" className="px-4 py-2">
+                  Status
+                </th>
+                <th scope="col" className="px-4 py-2 text-right">
+                  Downloaded
+                </th>
+                <th scope="col" className="px-4 py-2 text-right">
+                  Uploaded
+                </th>
+                <th scope="col" className="px-4 py-2 text-right">
+                  Ratio
+                </th>
+                <th scope="col" className="px-4 py-2">
+                  Peers / speed
+                </th>
+                <th scope="col" className="px-4 py-2">
+                  Actions
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {torrents.map((torrent) => {
+                const relatedJobs = jobs.filter(
+                  (job) => job.infoHash === torrent.infoHash,
+                );
+                const percent =
+                  torrent.sizeBytes > 0
+                    ? Math.min(1, torrent.downloadedBytes / torrent.sizeBytes)
+                    : 0;
+                const working = workingHash === torrent.infoHash;
+                const finished = torrent.downloadedBytes >= torrent.sizeBytes;
+                return (
+                  <tr key={torrent.infoHash} className="hover:bg-raised/30">
+                    <th scope="row" className="max-w-80 px-4 py-2">
+                      <div className="font-semibold wrap-anywhere">
+                        {torrent.title}
+                      </div>
+                      <p className="mt-1 text-xs font-normal text-muted">
+                        <a
+                          href={`https://nyaa.si/view/${torrent.releaseId}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-primary underline"
+                        >
+                          Release {torrent.releaseId} ↗
+                        </a>
+                        {" · "}
+                        {formatBytes(torrent.sizeBytes)}
+                      </p>
+                      {torrent.error && (
+                        <p className="mt-1 text-xs font-normal wrap-anywhere text-danger">
+                          {torrent.error}
+                        </p>
+                      )}
+                      {relatedJobs.length > 0 && (
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs font-normal text-muted">
+                          <span>Jobs:</span>
+                          {relatedJobs.map((job) => (
+                            <Link
+                              key={job.id}
+                              to="/jobs/$jobId"
+                              params={{ jobId: job.id }}
+                              className="rounded-md border border-line bg-background/40 px-2 py-1 text-foreground hover:border-primary/50"
+                            >
+                              {job.releaseTitle} · {job.status}
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </th>
+                    <td className="px-4 py-2 whitespace-nowrap">
+                      <Badge variant={torrentStateVariant(torrent.state)}>
+                        {torrentStateLabel(torrent.state)}
+                      </Badge>
+                    </td>
+                    <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
+                      {formatBytes(torrent.downloadedBytes)}
+                      {!finished && torrent.state !== "stopped" && (
+                        <div className="text-xs text-muted">
+                          {formatPercent(percent)}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-2 text-right whitespace-nowrap tabular-nums">
+                      {formatBytes(torrent.uploadedBytes)}
+                    </td>
+                    <td className="px-4 py-2 text-right tabular-nums">
+                      {torrent.ratio.toFixed(2)}
+                    </td>
+                    <td className="px-4 py-2 whitespace-nowrap tabular-nums">
+                      {torrent.peers} · {formatSpeed(torrent.uploadSpeed)}
+                    </td>
+                    <td className="px-4 py-2">
+                      <div className="flex flex-wrap gap-1">
+                        {torrent.state === "paused" && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={working}
+                            onClick={() =>
+                              void runAction(torrent.infoHash, () =>
+                                snatcherApi.resumeTorrent({
+                                  params: { infoHash: torrent.infoHash },
+                                }),
+                              )
+                            }
+                          >
+                            Resume
+                          </Button>
+                        )}
+                        {(torrent.state === "seeding" ||
+                          torrent.state === "downloading" ||
+                          torrent.state === "checking") && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            disabled={working}
+                            onClick={() =>
+                              void runAction(torrent.infoHash, () =>
+                                snatcherApi.pauseTorrent({
+                                  params: { infoHash: torrent.infoHash },
+                                }),
+                              )
+                            }
+                          >
+                            Pause
+                          </Button>
+                        )}
+                        {torrent.state !== "stopped" && (
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={working}
+                            onClick={() => {
+                              if (
+                                typeof window !== "undefined" &&
+                                !window.confirm(
+                                  "Stop seeding this torrent? Downloaded files and published episodes will remain in the library.",
+                                )
+                              ) {
+                                return;
+                              }
+                              void runAction(torrent.infoHash, () =>
+                                snatcherApi.stopTorrent({
+                                  params: { infoHash: torrent.infoHash },
+                                }),
+                              );
+                            }}
+                          >
+                            Stop seeding
+                          </Button>
+                        )}
+                        {torrent.state === "stopped" && (
+                          <span className="text-muted">—</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </main>
   );
 }

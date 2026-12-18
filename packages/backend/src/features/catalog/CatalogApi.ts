@@ -174,6 +174,17 @@ export class CatalogApi {
       },
     );
 
+    router.get(
+      catalogContract.listEncodeVideoJobs.path,
+      uploaderOnly,
+      async (c) => {
+        return c.json(
+          { jobs: await this.videoEncoder.listJobs() },
+          HttpStatusCodes.OK,
+        );
+      },
+    );
+
     router.post(
       catalogContract.addSubtitleTrack.path,
       uploaderOnly,
