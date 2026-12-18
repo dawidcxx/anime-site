@@ -343,6 +343,12 @@ export const catalogContract = {
     path: "/admin/encode-jobs",
     response: object({ jobs: array(AdminEncodeVideoJob) }),
   },
+  cancelEncodeVideoJob: {
+    method: "DELETE",
+    path: "/admin/encode-jobs/:jobId",
+    params: object({ jobId: Uuid }),
+    response: object({ removed: boolean() }),
+  },
   addSubtitleTrack: {
     method: "POST",
     path: "/episodes/:episodeId/subtitles",

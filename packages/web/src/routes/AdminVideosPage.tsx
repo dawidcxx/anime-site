@@ -301,6 +301,7 @@ function VideoDetails({
   const params = { episodeId: video.episodeId, videoId: video.id };
   const job = video.encodeJob;
   const encoding = job?.status === "queued";
+  const already720p = video.label?.trim().toLowerCase() === "720p";
 
   async function runAction(
     action: () => Promise<unknown>,
@@ -429,7 +430,7 @@ function VideoDetails({
           <Button
             size="sm"
             variant="outline"
-            disabled={busy || encoding || !!job?.outputVideoId}
+            disabled={busy || encoding || already720p || !!job?.outputVideoId}
             onClick={() =>
               void runAction(
                 () =>
@@ -442,7 +443,11 @@ function VideoDetails({
               )
             }
           >
-            {job?.status === "failed" ? "Retry 720p" : "Encode 720p"}
+            {already720p
+              ? "Already 720p"
+              : job?.status === "failed"
+                ? "Retry 720p"
+                : "Encode 720p"}
           </Button>
           <Button
             size="sm"

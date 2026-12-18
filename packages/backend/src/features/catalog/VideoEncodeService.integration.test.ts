@@ -15,7 +15,7 @@ import { CatalogService } from "./CatalogService";
 import { VideoEncodeService } from "./VideoEncodeService";
 
 test.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))(
-  "encodes once, publishes another video option, and culls the input safely",
+  "cancels waiting and active encodes, then publishes and culls video safely",
   async () => {
     const ctx = await getIntegrationTestContext();
     const root = await fs.mkdtemp(resolve(tmpdir(), "episode-encode-"));
@@ -105,6 +105,44 @@ test.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))(
       const [original] = (await catalog.getEpisode(episodeParams)).videos;
       if (!original) throw new Error("Missing uploaded video");
       const params = { ...episodeParams, videoId: original.id };
+      const waiting = await worker.enqueue(params, "720p");
+      await worker.cancelJob(waiting.id);
+      await worker.cancelJob(waiting.id);
+      expect(await worker.listJobs()).toEqual([]);
+
+      const slowFfmpeg = resolve(root, "slow-ffmpeg");
+      await fs.writeFile(
+        slowFfmpeg,
+        '#!/bin/sh\nfor output do :; done\n: > "$output"\nexec sleep 30\n',
+        { mode: 0o700 },
+      );
+      const slowWorker = new VideoEncodeService(
+        db,
+        new Config({ mediaRoot: root, ffmpegPath: slowFfmpeg }),
+        catalog,
+        media,
+      );
+      const active = await slowWorker.enqueue(params, "720p");
+      const tick = slowWorker.tick();
+      try {
+        let stagedFiles: string[] = [];
+        for (let attempt = 0; attempt < 100; attempt++) {
+          stagedFiles = await fs.readdir(media.uploadStagingDir);
+          if (stagedFiles.some((file) => file.endsWith(".encode.mp4"))) break;
+          await Bun.sleep(20);
+        }
+        expect(stagedFiles).toContainEqual(expect.stringMatching(/\.encode\.mp4$/));
+        await slowWorker.cancelJob(active.id);
+        await tick;
+        expect(await slowWorker.listJobs()).toEqual([]);
+        expect(await fs.readdir(media.uploadStagingDir)).toEqual([]);
+        expect((await catalog.getEpisode(episodeParams)).videos).toEqual([
+          original,
+        ]);
+      } finally {
+        await slowWorker.deinit();
+      }
+
       const queued = await worker.enqueue(params, "720p");
       expect(await worker.enqueue(params, "720p")).toMatchObject({
         id: queued.id,
@@ -124,6 +162,9 @@ test.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))(
         status: "completed",
         error: null,
       });
+      await expect(worker.cancelJob(completed.id)).rejects.toThrow(
+        "This encode is no longer queued or encoding.",
+      );
       const { videos } = await catalog.getEpisode(episodeParams);
       expect(videos).toHaveLength(2);
       const output = videos.find(({ id }) => id === completed.outputVideoId);

@@ -198,6 +198,19 @@ export class CatalogApi {
       },
     );
 
+    router.delete(
+      catalogContract.cancelEncodeVideoJob.path,
+      uploaderOnly,
+      async (c) => {
+        const { jobId } = v.parse(
+          catalogContract.cancelEncodeVideoJob.params,
+          c.req.param(),
+        );
+        await this.videoEncoder.cancelJob(jobId);
+        return c.json({ removed: true }, HttpStatusCodes.OK);
+      },
+    );
+
     router.post(
       catalogContract.addSubtitleTrack.path,
       uploaderOnly,

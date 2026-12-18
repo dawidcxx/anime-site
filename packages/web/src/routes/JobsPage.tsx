@@ -296,18 +296,23 @@ function EncodeJobDetails({
 }) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const { data: episode } = useLoading(`episode:${job.episodeId}`, () =>
+    catalogApi.getEpisode({ params: { episodeId: job.episodeId } }),
+  );
+  const source = episode?.videos.find((video) => video.id === job.inputVideoId);
+  const alreadyAtPreset = source?.label?.trim().toLowerCase() === job.preset;
 
-  async function retry() {
+  async function runAction(
+    action: () => Promise<unknown>,
+    errorMessage: string,
+  ) {
     setWorking(true);
     setError("");
     try {
-      await catalogApi.encodeEpisodeVideo({
-        params: { episodeId: job.episodeId, videoId: job.inputVideoId },
-        body: { preset: job.preset },
-      });
+      await action();
       await refresh();
     } catch (error) {
-      setError(toErrorMessage(error, "Failed to retry the encode"));
+      setError(toErrorMessage(error, errorMessage));
     } finally {
       setWorking(false);
     }
@@ -324,7 +329,7 @@ function EncodeJobDetails({
           {error || job.error}
         </p>
       )}
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Link
           to="/admin/episodes/$episodeId"
           params={{ episodeId: job.episodeId }}
@@ -332,14 +337,42 @@ function EncodeJobDetails({
         >
           Manage episode
         </Link>
+        {job.status === "queued" && (
+          <Button
+            size="sm"
+            variant="danger"
+            disabled={working}
+            onClick={() => {
+              if (!window.confirm("Cancel this encode and remove it from Jobs?")) {
+                return;
+              }
+              void runAction(
+                () =>
+                  catalogApi.cancelEncodeVideoJob({ params: { jobId: job.id } }),
+                "Failed to cancel the encode",
+              );
+            }}
+          >
+            {working ? "Cancelling…" : "Cancel encode"}
+          </Button>
+        )}
         {job.status === "failed" && job.inputFilename && (
           <Button
             size="sm"
             variant="outline"
-            disabled={working}
-            onClick={() => void retry()}
+            disabled={working || !source || alreadyAtPreset}
+            onClick={() =>
+              void runAction(
+                () =>
+                  catalogApi.encodeEpisodeVideo({
+                    params: { episodeId: job.episodeId, videoId: job.inputVideoId },
+                    body: { preset: job.preset },
+                  }),
+                "Failed to retry the encode",
+              )
+            }
           >
-            Retry encode
+            {alreadyAtPreset ? `Already ${job.preset}` : "Retry encode"}
           </Button>
         )}
       </div>

@@ -323,6 +323,18 @@ test("only the uploader can edit series details and episode properties", async (
     });
     expect(encodeJobs.status).toBe(200);
     expect(await encodeJobs.json()).toEqual({ jobs: [] });
+    const cancelPath = `/admin/encode-jobs/${generateId()}`;
+    expect(
+      (await app.request(cancelPath, { method: "DELETE" })).status,
+    ).toBe(403);
+    expect(
+      (
+        await app.request(cancelPath, {
+          method: "DELETE",
+          headers: { "x-test-subject": "uploader" },
+        })
+      ).status,
+    ).toBe(200);
     expect((await updateEpisode("uploader", properties)).status).toBe(200);
     expect(
       (await catalog.getEpisode({ episodeId: episode.id })).episode,

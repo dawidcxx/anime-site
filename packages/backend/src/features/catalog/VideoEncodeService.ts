@@ -6,6 +6,7 @@ import {
   type EncodeVideoPreset,
   type EpisodeVideoParams,
   generateId,
+  type Uuid,
 } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
 import { and, asc, desc, eq } from "drizzle-orm";
@@ -18,6 +19,7 @@ import { DB, type DrizzleDb } from "@/shared/Db";
 import type { OnDeinit } from "@/shared/OnDeinit";
 import type { OnInit } from "@/shared/OnInit";
 import { CatalogService } from "./CatalogService";
+import { EncodeVideoJobConflictError } from "./error/catalogErrors";
 import { animeTable } from "./model/animeTable";
 import { encodeVideoJobTable } from "./model/encodeVideoJobTable";
 import { episodeTable } from "./model/episodeTable";
@@ -28,6 +30,8 @@ import { seasonTable } from "./model/seasonTable";
 export class VideoEncodeService implements OnInit, OnDeinit {
   private timer: ReturnType<typeof setInterval> | null = null;
   private currentTick: Promise<void> | null = null;
+  private activeEncode: { id: Uuid; cancellation: AbortController } | null =
+    null;
   private stopEncoding: (() => void) | null = null;
   private stopping = false;
 
@@ -119,6 +123,45 @@ export class VideoEncodeService implements OnInit, OnDeinit {
     });
   }
 
+  async cancelJob(id: Uuid): Promise<void> {
+    if (this.activeEncode?.id !== id) {
+      const removed = await this.db.transaction(async (tx) => {
+        const [waiting] = await tx
+          .select({ id: encodeVideoJobTable.id })
+          .from(encodeVideoJobTable)
+          .where(
+            and(
+              eq(encodeVideoJobTable.id, id),
+              eq(encodeVideoJobTable.status, "queued"),
+            ),
+          )
+          .for("update", { skipLocked: true });
+        if (!waiting) return false;
+        await tx.delete(encodeVideoJobTable).where(eq(encodeVideoJobTable.id, id));
+        return true;
+      });
+      if (removed) return;
+    }
+
+    const active = this.activeEncode;
+    if (active?.id === id) {
+      active.cancellation.abort();
+      this.stopEncoding?.();
+      await this.currentTick;
+    }
+
+    const [remaining] = await this.db
+      .select({ status: encodeVideoJobTable.status })
+      .from(encodeVideoJobTable)
+      .where(eq(encodeVideoJobTable.id, id));
+    if (!remaining) return;
+    throw new EncodeVideoJobConflictError(
+      remaining.status === "queued"
+        ? "The encode could not be cancelled right now. Try again."
+        : "This encode is no longer queued or encoding.",
+    );
+  }
+
   async init(): Promise<void> {
     this.stopping = false;
     this.timer = setInterval(() => void this.tick(), 3_000);
@@ -186,6 +229,8 @@ export class VideoEncodeService implements OnInit, OnDeinit {
         this.media.uploadStagingDir,
         `${generateId()}.encode.mp4`,
       );
+      const cancellation = new AbortController();
+      this.activeEncode = { id: job.id, cancellation };
       try {
         const input = await this.catalog.requireEpisodeVideo(tx, {
           episodeId: job.episodeId,
@@ -195,8 +240,12 @@ export class VideoEncodeService implements OnInit, OnDeinit {
           db: tx,
         });
         await fs.mkdir(this.media.uploadStagingDir, { recursive: true });
+        cancellation.signal.throwIfAborted();
         await this.encode(source.filePath, stagedPath);
         if (this.stopping) throw new Error("Encode worker stopped");
+        cancellation.signal.throwIfAborted();
+        // Once publishing starts, job and output must commit together.
+        this.activeEncode = null;
 
         await tx.transaction(async (publish) => {
           const episode = await this.catalog.lockEpisode(
@@ -238,6 +287,13 @@ export class VideoEncodeService implements OnInit, OnDeinit {
             .where(eq(encodeVideoJobTable.id, job.id));
         });
       } catch (error) {
+        if (cancellation.signal.aborted) {
+          await tx
+            .delete(encodeVideoJobTable)
+            .where(eq(encodeVideoJobTable.id, job.id));
+          return;
+        }
+        this.activeEncode = null;
         if (this.stopping) throw error;
         await this.media.removeStoredVideoFile(`${job.id}.mp4`);
         await tx
@@ -251,6 +307,7 @@ export class VideoEncodeService implements OnInit, OnDeinit {
           })
           .where(eq(encodeVideoJobTable.id, job.id));
       } finally {
+        this.activeEncode = null;
         await fs.rm(stagedPath, { force: true });
       }
     });
