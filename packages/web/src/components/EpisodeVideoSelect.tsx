@@ -1,14 +1,13 @@
 import type { EpisodeVideo } from "@anime-site/common";
+import { animeLanguageLabels } from "@/components/AnimeLanguageSelect";
 import { Select } from "@/components/ui/Select";
 import { formatBytes } from "@/lib/format";
 
 export function EpisodeVideoSelect({
-  episodeTitle,
   videos,
   selected,
   onChange,
 }: {
-  episodeTitle: string;
   videos: EpisodeVideo[];
   selected: EpisodeVideo;
   onChange: (video: EpisodeVideo) => void;
@@ -26,7 +25,7 @@ export function EpisodeVideoSelect({
       >
         {videos.map((video) => (
           <option key={video.id} value={video.id}>
-            {episodeTitle} {video.audioLanguage}
+            {animeLanguageLabels[video.audioLanguage]}
             {video.label ? ` (${video.label})` : ""} ·{" "}
             {formatBytes(video.sizeBytes)}
           </option>

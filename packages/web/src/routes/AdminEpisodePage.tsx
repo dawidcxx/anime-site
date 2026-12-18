@@ -105,10 +105,6 @@ export function AdminEpisodePage({ episodeId }: { episodeId: string }) {
             {video ? (
               <>
                 <EpisodeVideoSelect
-                  episodeTitle={
-                    data.episode.title ??
-                    `Episode ${data.episode.episodeNumber}`
-                  }
                   selected={video}
                   videos={data.videos}
                   onChange={(video) => {
