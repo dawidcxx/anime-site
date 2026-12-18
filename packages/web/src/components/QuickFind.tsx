@@ -9,6 +9,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { catalogApi } from "@/lib/apis";
 
@@ -17,6 +18,11 @@ type SearchResponse = {
 } & ({ results: SeasonSearchResult[] } | { error: true });
 
 export function QuickFind() {
+  const isMac = useSyncExternalStore(
+    subscribeToNothing,
+    detectMacPlatform,
+    () => false,
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const resultList = useRef<HTMLUListElement>(null);
@@ -80,7 +86,7 @@ export function QuickFind() {
       } catch {
         if (active) setResponse({ query, error: true });
       }
-    }, 500);
+    }, 200);
     return () => {
       active = false;
       window.clearTimeout(debounce);
@@ -145,7 +151,7 @@ export function QuickFind() {
         <SearchIcon />
         Quick Find
         <kbd className="ml-auto hidden rounded border border-primary/25 px-1.5 py-0.5 font-sans text-[0.65rem] font-normal whitespace-nowrap min-[64rem]:inline">
-          ⌘ / Ctrl K
+          {isMac ? "⌘ K" : "Ctrl K"}
         </kbd>
       </button>
       <dialog
@@ -193,7 +199,7 @@ export function QuickFind() {
                 if (next.trim() !== query) setResponse(undefined);
               }}
               maxLength={CATALOG_SEARCH_MAX_LENGTH}
-              placeholder="Search anime or seasons"
+              placeholder="Search"
               className="min-w-0 flex-1 self-stretch bg-transparent text-base text-foreground outline-none placeholder:text-muted focus-visible:outline-none"
             />
           </label>
@@ -227,6 +233,18 @@ export function QuickFind() {
       </dialog>
     </>
   );
+}
+
+function subscribeToNothing() {
+  return () => {};
+}
+
+function detectMacPlatform() {
+  const nav = navigator as Navigator & {
+    userAgentData?: { platform?: string };
+  };
+  const platform = nav.userAgentData?.platform ?? nav.platform;
+  return /mac|iphone|ipad|ipod/i.test(platform);
 }
 
 function SearchIcon() {
