@@ -1,11 +1,6 @@
-import {
-  type SkipRange,
-  skipRangeLabel,
-  type SubtitleTrack,
-} from "@anime-site/common";
+import type { SkipRange, SubtitleTrack } from "@anime-site/common";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/Alert";
-import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 
 const AUTO_SKIP_KEY = "anime-site:auto-skip-opening-ending";
@@ -87,12 +82,6 @@ export function VideoPlayer({
     }
   };
 
-  const skipActiveRange = () => {
-    const video = videoRef.current;
-    if (!video || !activeRange) return;
-    video.currentTime = activeRange.endSeconds;
-  };
-
   return (
     <div className="rounded-xl border border-line bg-surface">
       <video
@@ -135,16 +124,6 @@ export function VideoPlayer({
 
       {hasSettings && (
         <div className="space-y-3 border-t border-line p-3 sm:p-4">
-          {activeRange && !autoSkip && (
-            <div className="flex justify-end border-b border-line pb-3">
-              <Button size="sm" onClick={skipActiveRange}>
-                Skip {skipRangeLabel(activeRange.kind).toLowerCase()}
-                <span className="font-mono font-normal">
-                  {Math.ceil(activeRange.endSeconds - currentTime)}s
-                </span>
-              </Button>
-            </div>
-          )}
           <div
             role="group"
             aria-label="Playback settings"
