@@ -1,7 +1,8 @@
 import { assertNotNull, isNil, randomIntRange } from "@anime-site/common";
 import { PGlite } from "@electric-sql/pglite";
-import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
+import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import type { Container } from "@needle-di/core";
 import postgres from "postgres";
 import { createContainer } from "@/container";
@@ -18,7 +19,7 @@ export type IntegrationTestCtx = IntegrationTestState & {
 export async function getIntegrationTestContext(): Promise<IntegrationTestCtx> {
   if (isNil(state)) {
     const db = await PGlite.create({
-      extensions: { pgcrypto },
+      extensions: { pgcrypto, pg_trgm },
     });
     const port = randomIntRange(6000, 7000);
     const dbServer = new PGLiteSocketServer({ db, port });

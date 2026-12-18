@@ -5,12 +5,16 @@ import {
   finite,
   InferOutput,
   integer,
+  maxLength,
+  minLength,
   minValue,
   nullable,
   number,
   object,
   optional,
   pipe,
+  string,
+  trim,
 } from "valibot";
 import { Anime, AnimeLanguage } from "../domain/anime/Anime";
 import { Episode } from "../domain/anime/Episode";
@@ -20,6 +24,7 @@ import {
   EpisodeVideo,
 } from "../domain/anime/EpisodeVideo";
 import { Season } from "../domain/anime/Season";
+import { SeasonSearchResult } from "../domain/anime/SeasonSearchResult";
 import { SkipRange, SkipRangeKind } from "../domain/anime/SkipRange";
 import { SubtitleTrack } from "../domain/anime/SubtitleTrack";
 import { JsDate } from "../domain/core/JsDate";
@@ -39,6 +44,11 @@ export const CatalogResponse = object({
 });
 
 export type CatalogResponse = InferOutput<typeof CatalogResponse>;
+
+export const CATALOG_SEARCH_MAX_LENGTH = 120;
+export const CatalogSearchQuery = object({
+  q: pipe(string(), trim(), minLength(2), maxLength(CATALOG_SEARCH_MAX_LENGTH)),
+});
 
 export const SeasonParams = object({
   seasonId: Uuid,
@@ -223,6 +233,12 @@ export const catalogContract = {
     method: "GET",
     path: "/catalog",
     response: CatalogResponse,
+  },
+  searchSeasons: {
+    method: "GET",
+    path: "/catalog/search",
+    query: CatalogSearchQuery,
+    response: object({ results: array(SeasonSearchResult) }),
   },
   getSeason: {
     method: "GET",

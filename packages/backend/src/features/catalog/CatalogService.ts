@@ -16,6 +16,7 @@ import {
   type Season,
   type SeasonDetailResponse,
   type SeasonParams,
+  type SeasonSearchResult,
   type SetSkipRangesRequest,
   SkipRange,
   SubtitleTrack,
@@ -26,7 +27,7 @@ import {
   validateSkipRanges,
 } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { mediaFileTable } from "@/features/media/model/mediaFileTable";
 import { pendingVideoFileRemovalTable } from "@/features/media/model/pendingVideoFileRemovalTable";
 import { isUniqueViolation } from "@/lib/postgresErrors";
@@ -49,6 +50,7 @@ import {
   type DbEpisodeVideo,
   episodeVideoTable,
 } from "./model/episodeVideoTable";
+import { seasonSearchTable } from "./model/seasonSearchTable";
 import { type DbSeason, seasonTable } from "./model/seasonTable";
 import { type DbSkipRange, skipRangeTable } from "./model/skipRangeTable";
 import {
@@ -78,6 +80,48 @@ export class CatalogService {
     return animeRows.map((row) => ({
       ...mapAnime(row),
       seasons: seasonsByAnime.get(row.id) ?? [],
+    }));
+  }
+
+  async searchSeasons(q: string): Promise<SeasonSearchResult[]> {
+    const query = q.replace(/\s+/g, " ");
+    if (!/[\p{L}\p{N}]/u.test(query) || query.includes("\0")) return [];
+
+    const pattern = `%${query.replace(/[!%_]/g, "!$&")}%`;
+    const text = seasonSearchTable.searchText;
+    const exact = sql`${text} ILIKE ${pattern} ESCAPE '!'`;
+    const rows = await this.db.transaction(async (tx) => {
+      // Allow common typos in short titles without changing the pool-wide setting.
+      await tx.execute(sql`SET LOCAL pg_trgm.word_similarity_threshold = 0.4`);
+      return tx
+        .select({
+          seasonId: seasonTable.id,
+          seasonNumber: seasonTable.seasonNumber,
+          seasonTitle: seasonTable.displayTitle,
+          animeTitle: animeTable.title,
+          bannerMediaId: animeTable.bannerMediaId,
+          coverMediaId: seasonTable.coverMediaId,
+        })
+        .from(seasonSearchTable)
+        .innerJoin(seasonTable, eq(seasonTable.id, seasonSearchTable.seasonId))
+        .innerJoin(animeTable, eq(animeTable.id, seasonTable.animeId))
+        .where(sql`${exact} OR ${text} %> ${query}`)
+        .orderBy(
+          desc(
+            sql`lower(${query}) IN (lower(${animeTable.title}), coalesce(lower(${seasonTable.displayTitle}), ''))`,
+          ),
+          desc(exact),
+          desc(sql`word_similarity(${query}, ${text})`),
+          asc(animeTable.title),
+          asc(seasonTable.seasonNumber),
+          asc(seasonTable.id),
+        )
+        .limit(12);
+    });
+    return rows.map(({ bannerMediaId, coverMediaId, ...result }) => ({
+      ...result,
+      bannerImageUrl: bannerMediaId ? mediaUrl(bannerMediaId) : null,
+      coverImageUrl: mediaUrl(coverMediaId),
     }));
   }
 

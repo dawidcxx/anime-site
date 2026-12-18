@@ -5,6 +5,7 @@ export * from "./EpisodeVideo";
 export * from "./MediaFile";
 export * from "./MemberProfile";
 export * from "./Season";
+export * from "./SeasonSearchResult";
 export * from "./SkipRange";
 export * from "./SubtitleTrack";
 export * from "./WatchActivity";

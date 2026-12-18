@@ -1,6 +1,7 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { useLoading } from "@/hooks/useLoading";
 import { membersApi } from "@/lib/apis";
+import { QuickFind } from "./QuickFind";
 
 const activeLink = { className: "library-nav-active" };
 
@@ -29,6 +30,7 @@ export function LibraryLayout() {
           aria-label="Main"
           className="flex flex-wrap gap-1 px-4 pb-3 sm:px-7 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-1.5 lg:px-3 lg:pb-4"
         >
+          <QuickFind />
           <Link
             to="/"
             className="library-nav-link"

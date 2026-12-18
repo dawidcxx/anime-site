@@ -60,6 +60,82 @@
     border-image: linear-gradient(90deg, #c9b8ff80, var(--color-line) 60%) 1;
   }
 
+  html:has(.quick-find[open]) {
+    overflow: hidden;
+  }
+
+  .quick-find {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: var(--quick-find-height, 100dvh);
+    max-width: none;
+    max-height: none;
+    overflow: hidden;
+    background: radial-gradient(ellipse at top left, #292137, transparent 24rem),
+      var(--color-surface);
+    color: var(--color-foreground);
+  }
+
+  .quick-find[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .quick-find::backdrop {
+    background: rgb(10 9 15 / 75%);
+    backdrop-filter: blur(5px);
+  }
+
+  .quick-find-tile {
+    background: linear-gradient(135deg, #312642, var(--color-background) 85%);
+  }
+
+  .quick-find-tile::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: linear-gradient(0deg, #100e17 1%, #100e17d9 35%, #100e171a 100%);
+    content: "";
+  }
+
+  .quick-find-art {
+    position: absolute;
+    z-index: -2;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center 38%;
+  }
+
+  @media (min-width: 40rem) {
+    .quick-find {
+      inset: min(12dvh, 7rem) 0 auto;
+      width: min(42rem, calc(100% - 3rem));
+      height: auto;
+      max-height: 78dvh;
+      margin-inline: auto;
+      border: 1px solid var(--color-line);
+      border-radius: 1.25rem;
+      box-shadow: 0 24px 80px #08070dbf;
+    }
+
+    .quick-find-tile::before {
+      background: linear-gradient(90deg, #15121e 2%, #15121eeb 28%, #15121e30 85%);
+    }
+
+    .quick-find-art {
+      left: auto;
+      width: 72%;
+    }
+
+    .quick-find-cover {
+      width: 45%;
+      object-position: center 30%;
+    }
+  }
+
   @media (min-width: 64rem) {
     .library-sidebar {
       border-right: 1px solid var(--color-line);

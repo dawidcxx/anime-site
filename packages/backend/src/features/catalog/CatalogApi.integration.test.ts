@@ -1,18 +1,107 @@
 import { expect, test } from "bun:test";
 import {
+  catalogContract,
   generateId,
   type UpdateAnimeRequest,
   type UpdateEpisodeRequest,
   type UpdateEpisodeVideoRequest,
 } from "@anime-site/common";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { parse } from "valibot";
 import { mediaFileTable } from "@/features/media/model/mediaFileTable";
 import { Config } from "@/shared/Config";
 import { DB, type DrizzleDb } from "@/shared/Db";
 import { getIntegrationTestContext } from "@/test/utils/integrationTestContext";
 import { CatalogApi } from "./CatalogApi";
 import { CatalogService } from "./CatalogService";
+import { seasonTable } from "./model/seasonTable";
 import { VideoEncodeService } from "./VideoEncodeService";
+
+test("quick find ranks fuzzy season matches and tracks catalog changes", async () => {
+  const ctx = await getIntegrationTestContext();
+  try {
+    const catalog = ctx.container.get(CatalogService);
+    const db = ctx.container.get(DB) as DrizzleDb;
+    const anime = await catalog.createAnime({ title: "Frieren" });
+    const coverId = generateId();
+    await db.insert(mediaFileTable).values({
+      id: coverId,
+      kind: "cover",
+      storageKey: `${coverId}.png`,
+      originalName: "cover.png",
+      contentType: "image/png",
+      sizeBytes: 10,
+    });
+    await catalog.updateAnime(anime.id, {
+      description: null,
+      bannerMediaId: coverId,
+    });
+    const first = await catalog.createSeason({
+      animeId: anime.id,
+      seasonNumber: 1,
+      displayTitle: null,
+      description: "Season one",
+      coverMediaId: coverId,
+    });
+    const second = await catalog.createSeason({
+      animeId: anime.id,
+      seasonNumber: 2,
+      displayTitle: "Northern Plateau",
+      description: "Season two",
+      coverMediaId: coverId,
+    });
+
+    const app = ctx.container.get(CatalogApi).build();
+    async function search(q: string) {
+      const response = await app.request(
+        `/catalog/search?${new URLSearchParams({ q })}`,
+      );
+      expect(response.status).toBe(200);
+      return parse(
+        catalogContract.searchSeasons.response,
+        await response.json(),
+      ).results;
+    }
+
+    expect(await search(" friern ")).toMatchObject([
+      { seasonId: first.id, animeTitle: "Frieren", seasonNumber: 1 },
+      { seasonId: second.id, animeTitle: "Frieren", seasonNumber: 2 },
+    ]);
+    expect((await search("Frieren   season 2"))[0]).toMatchObject({
+      seasonId: second.id,
+      seasonTitle: "Northern Plateau",
+      bannerImageUrl: `/api/media/${coverId}`,
+      coverImageUrl: `/api/media/${coverId}`,
+    });
+    expect((await search("Northern Plat"))[0]).toMatchObject({
+      seasonId: second.id,
+    });
+    expect(await search("zzzzqqqq")).toEqual([]);
+    expect(await search("%%")).toEqual([]);
+
+    await catalog.updateAnime(anime.id, {
+      title: "Elven Journey",
+      description: null,
+      bannerMediaId: null,
+    });
+    await db
+      .update(seasonTable)
+      .set({ displayTitle: "Beyond the Capital" })
+      .where(eq(seasonTable.id, second.id));
+    expect(await search("Frieren")).toEqual([]);
+    expect(await search("Northern Plateau")).toEqual([]);
+    expect((await search("Elven Journey season 2"))[0]).toMatchObject({
+      seasonId: second.id,
+      seasonTitle: "Beyond the Capital",
+      bannerImageUrl: null,
+    });
+    await db.delete(seasonTable).where(eq(seasonTable.id, second.id));
+    expect(await search("Beyond the Capital")).toEqual([]);
+  } finally {
+    await ctx.dispose();
+  }
+});
 
 test("only the uploader can edit series details and episode properties", async () => {
   const ctx = await getIntegrationTestContext();

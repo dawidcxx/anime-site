@@ -1,6 +1,7 @@
 import {
   AddEpisodeVideoRequest,
   AnimeParams,
+  CatalogSearchQuery,
   CreateAnimeRequest,
   CreateEpisodeRequest,
   CreateSeasonRequest,
@@ -43,6 +44,12 @@ export class CatalogApi {
     router.get(catalogContract.list.path, async (c) => {
       const anime = await this.catalogService.getCatalog();
       return c.json({ anime }, HttpStatusCodes.OK);
+    });
+
+    router.get(catalogContract.searchSeasons.path, async (c) => {
+      const { q } = v.parse(CatalogSearchQuery, c.req.query());
+      const results = await this.catalogService.searchSeasons(q);
+      return c.json({ results }, HttpStatusCodes.OK);
     });
 
     router.get(catalogContract.getSeason.path, async (c) => {
