@@ -1,9 +1,10 @@
 import { expect, spyOn, test } from "bun:test";
-import { uuidFromString } from "@anime-site/common";
+import { signInPath, uuidFromString } from "@anime-site/common";
 import { Hono } from "hono";
 import { calculatePKCECodeChallenge } from "openid-client";
 import { readOidcConfig } from "@/shared/OidcConfig";
 import { mountAuth } from "./AuthApi";
+import { requireMember } from "./AuthMiddleware";
 
 test("disables OIDC only when all settings are absent", () => {
   expect(readOidcConfig({})).toBeUndefined();
@@ -16,7 +17,7 @@ test("disables OIDC only when all settings are absent", () => {
   ).toThrow("OIDC_SESSION_SECRET is required");
 });
 
-test("gates the app and starts a session for a verified account without a group", async () => {
+test("allows guest reads and requires sign-in for member actions", async () => {
   const issuer = new URL("https://issuer.example/");
   const origin = "https://anime.example";
   const clientId = "anime";
@@ -36,8 +37,13 @@ test("gates the app and starts a session for a verified account without a group"
       createdAt: new Date(),
     }),
   );
-  app.get("/design", (c) => c.text("design page"));
-  app.post("/api/todos", (c) => c.text("created"));
+  const episodePath = "/episodes/test";
+  const commentsPath = `/api${episodePath}/comments`;
+  const returnTo = `${episodePath}?tab=discussion#comments-heading`;
+  app.get(episodePath, (c) => c.text("episode page"));
+  app.get(commentsPath, (c) => c.json({ comments: [] }));
+  app.post(commentsPath, (c) => c.text("created"));
+  app.get("/api/profiles/test", requireMember, (c) => c.text("profile"));
 
   const keys = await crypto.subtle.generateKey(
     {
@@ -107,8 +113,10 @@ test("gates the app and starts a session for a verified account without a group"
     Object.assign(issuerFetch, { preconnect: originalFetch.preconnect }),
   );
 
-  async function signIn(mismatchedState = false) {
-    const start = await app.request(`${origin}/design?tab=components`);
+  async function signIn(destination: string, mismatchedState = false) {
+    const start = await app.request(
+      `${origin}${signInPath}?${new URLSearchParams({ returnTo: destination })}`,
+    );
     expect(start.status).toBe(302);
     authorization = new URL(start.headers.get("location")!);
     expect(authorization.origin).toBe(issuer.origin);
@@ -129,36 +137,42 @@ test("gates the app and starts a session for a verified account without a group"
     const headCallback = await app.request(`${origin}/oauth2/callback`, {
       method: "HEAD",
     });
-    expect(headCallback.status).toBe(302);
+    expect(headCallback.status).toBe(405);
+    const guestPage = await app.request(`${origin}${episodePath}`);
+    expect(guestPage.status).toBe(200);
+    expect(guestPage.headers.get("set-cookie")).toBeNull();
     expect(
-      (await app.request(`${origin}/api/todos`, { method: "POST" })).status,
-    ).toBe(401);
+      await (await app.request(`${origin}${commentsPath}`)).json(),
+    ).toEqual({
+      comments: [],
+    });
     expect(
-      (
-        await app.request(`${origin}/design`, {
-          headers: { "sec-fetch-mode": "cors" },
-        })
-      ).status,
+      (await app.request(`${origin}${commentsPath}`, { method: "POST" }))
+        .status,
     ).toBe(401);
-    expect((await signIn(true)).status).toBe(401);
-
-    const callback = await signIn();
-    expect(callback.status).toBe(302);
-    expect(callback.headers.get("location")).toBe(
-      `${origin}/design?tab=components`,
+    expect((await app.request(`${origin}/api/profiles/test`)).status).toBe(401);
+    expect((await signIn(returnTo, true)).status).toBe(401);
+    expect((await signIn("//other.example")).headers.get("location")).toBe(
+      `${origin}/`,
     );
+
+    const callback = await signIn(returnTo);
+    expect(callback.status).toBe(302);
+    expect(callback.headers.get("location")).toBe(`${origin}${returnTo}`);
     const session = callback.headers
       .getSetCookie()
       .find((value) => value.startsWith("__Host-anime-oidc-session="))!;
     expect(session).toContain("Secure");
     expect(session).toContain("HttpOnly");
     const cookie = session.split(";")[0]!;
-    const page = await app.request(`${origin}/design`, { headers: { cookie } });
-    expect(await page.text()).toBe("design page");
+    const page = await app.request(`${origin}/api/profiles/test`, {
+      headers: { cookie },
+    });
+    expect(await page.text()).toBe("profile");
     expect(page.headers.get("cache-control")).toBe("private, no-store");
     expect(
       (
-        await app.request(`${origin}/api/todos`, {
+        await app.request(`${origin}${commentsPath}`, {
           method: "POST",
           headers: { cookie, origin: "https://other.example" },
         })
@@ -166,7 +180,7 @@ test("gates the app and starts a session for a verified account without a group"
     ).toBe(403);
     expect(
       (
-        await app.request(`${origin}/api/todos`, {
+        await app.request(`${origin}${commentsPath}`, {
           method: "POST",
           headers: { cookie, origin },
         })

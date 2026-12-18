@@ -3,8 +3,11 @@ import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { generateId } from "@anime-site/common";
+import { MediaApi } from "@/features/media/MediaApi";
 import { MediaService } from "@/features/media/MediaService";
 import { mediaFileTable } from "@/features/media/model/mediaFileTable";
+import { honoJsErrorHandler } from "@/lib/honoJsApiErrorHandler";
+import { Logger } from "@/lib/Logger";
 import { Config } from "@/shared/Config";
 import { DB, type DrizzleDb } from "@/shared/Db";
 import { getIntegrationTestContext } from "@/test/utils/integrationTestContext";
@@ -23,6 +26,8 @@ test.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))(
       const config = new Config({ mediaRoot: root, ffmpegPath: "ffmpeg" });
       const catalog = ctx.container.get(CatalogService);
       const media = new MediaService(db, config);
+      const mediaApi = new MediaApi(media, config).build();
+      mediaApi.onError(honoJsErrorHandler(Logger.for("media-test")));
       const worker = new VideoEncodeService(db, config, catalog, media);
       await media.init();
 
@@ -55,6 +60,8 @@ test.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))(
         extension: ".mp4",
       });
       const { filePath: inputPath } = await media.resolveMedia(input.id);
+      const inputUrl = `/media/${input.id}`;
+      expect((await mediaApi.request(inputUrl)).status).toBe(404);
 
       const coverId = generateId();
       await db.insert(mediaFileTable).values({
@@ -84,6 +91,17 @@ test.skipIf(!Bun.which("ffmpeg") || !Bun.which("ffprobe"))(
         videoLabel: "nyaa.si original",
       });
       const episodeParams = { episodeId: episode.id };
+      const firstByte = await mediaApi.request(inputUrl, {
+        headers: { range: "bytes=0-0" },
+      });
+      expect(firstByte.status).toBe(206);
+      expect(firstByte.headers.get("content-range")).toBe(
+        `bytes 0-0/${input.sizeBytes}`,
+      );
+      expect(await firstByte.arrayBuffer()).toHaveProperty("byteLength", 1);
+      expect(
+        (await mediaApi.request(inputUrl, { method: "HEAD" })).status,
+      ).toBe(200);
       const [original] = (await catalog.getEpisode(episodeParams)).videos;
       if (!original) throw new Error("Missing uploaded video");
       const params = { ...episodeParams, videoId: original.id };

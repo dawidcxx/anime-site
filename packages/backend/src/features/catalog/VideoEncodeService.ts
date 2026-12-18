@@ -191,7 +191,9 @@ export class VideoEncodeService implements OnInit, OnDeinit {
           episodeId: job.episodeId,
           videoId: job.inputVideoId,
         });
-        const source = await this.media.resolveMedia(input.mediaFileId, tx);
+        const source = await this.media.resolveMedia(input.mediaFileId, {
+          db: tx,
+        });
         await fs.mkdir(this.media.uploadStagingDir, { recursive: true });
         await this.encode(source.filePath, stagedPath);
         if (this.stopping) throw new Error("Encode worker stopped");

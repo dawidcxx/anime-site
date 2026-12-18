@@ -6,13 +6,14 @@ import {
   HttpStatusCodes,
   StartUploadRequest,
   UploadParams,
-  uploadsContract,
   Uuid,
+  uploadsContract,
 } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
 import { type Context, Hono } from "hono";
 import * as v from "valibot";
-import { requireUploader } from "@/features/auth/RequireUploader";
+import { getSignedInMember } from "@/features/auth/AuthMiddleware";
+import { isUploader, requireUploader } from "@/features/auth/RequireUploader";
 import { Config } from "@/shared/Config";
 import { MediaService } from "./MediaService";
 
@@ -32,7 +33,7 @@ export class MediaApi {
     router.post(uploadsContract.start.path, uploaderOnly, async (c) => {
       const request = v.parse(StartUploadRequest, await c.req.json());
       const started = await this.mediaService.createUploadSession(
-        c.get("member").id,
+        getSignedInMember(c).id,
         request,
       );
       return c.json(started, HttpStatusCodes.CREATED);
@@ -45,7 +46,7 @@ export class MediaApi {
         contentLengthRaw === undefined ? null : Number(contentLengthRaw);
       const receivedBytes = await this.mediaService.writeUploadChunk(
         params.uploadId,
-        c.get("member").id,
+        getSignedInMember(c).id,
         Number(params.index),
         c.req.raw.body,
         contentLength !== null && Number.isFinite(contentLength)
@@ -59,7 +60,7 @@ export class MediaApi {
       const params = v.parse(UploadParams, c.req.param());
       const media = await this.mediaService.completeUpload(
         params.uploadId,
-        c.get("member").id,
+        getSignedInMember(c).id,
       );
       return c.json(
         { mediaId: media.id, url: media.url },
@@ -69,20 +70,34 @@ export class MediaApi {
 
     router.delete(uploadsContract.cancel.path, uploaderOnly, async (c) => {
       const params = v.parse(UploadParams, c.req.param());
-      await this.mediaService.cancelUpload(params.uploadId, c.get("member").id);
+      await this.mediaService.cancelUpload(
+        params.uploadId,
+        getSignedInMember(c).id,
+      );
       return c.json({ ok: true }, HttpStatusCodes.OK);
     });
 
-    const mediaHandler = (c: Context) => serveMedia(c, this.mediaService);
+    const mediaHandler = (c: Context) =>
+      serveMedia(
+        c,
+        this.mediaService,
+        !isUploader(c.get("oidcIdentity"), this.config),
+      );
     router.get("/media/:mediaId", mediaHandler);
     router.on("HEAD", "/media/:mediaId", mediaHandler);
     return router;
   }
 }
 
-async function serveMedia(c: Context, mediaService: MediaService) {
+async function serveMedia(
+  c: Context,
+  mediaService: MediaService,
+  publishedOnly: boolean,
+) {
   const params = v.parse(MediaParams, c.req.param());
-  const { media, filePath } = await mediaService.resolveMedia(params.mediaId);
+  const { media, filePath } = await mediaService.resolveMedia(params.mediaId, {
+    publishedOnly,
+  });
   let size: number;
   try {
     size = (await stat(filePath)).size;
@@ -94,6 +109,7 @@ async function serveMedia(c: Context, mediaService: MediaService) {
     "Content-Type": media.contentType || "application/octet-stream",
     "Accept-Ranges": "bytes",
     "Cache-Control": "private, no-store",
+    "Content-Security-Policy": "sandbox",
     "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(media.originalName)}`,
   };
 

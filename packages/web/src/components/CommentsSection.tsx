@@ -1,6 +1,7 @@
-import type { EpisodeComment, Uuid } from "@anime-site/common";
+import type { EpisodeComment, MemberSummary, Uuid } from "@anime-site/common";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { SignInLink } from "@/components/SignInLink";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Inputs";
@@ -8,7 +9,13 @@ import { useLoading } from "@/hooks/useLoading";
 import { commentsApi } from "@/lib/apis";
 import { toErrorMessage } from "@/lib/media";
 
-export function CommentsSection({ episodeId }: { episodeId: Uuid }) {
+export function CommentsSection({
+  episodeId,
+  signedIn,
+}: {
+  episodeId: Uuid;
+  signedIn: boolean | undefined;
+}) {
   const {
     data,
     error: fetchError,
@@ -31,7 +38,7 @@ export function CommentsSection({ episodeId }: { episodeId: Uuid }) {
     comments.filter((comment) => comment.parentCommentId === parentId);
 
   const submit = async (text: string, parentCommentId: Uuid | null) => {
-    if (!text.trim() || submitting) return;
+    if (!signedIn || !text.trim() || submitting) return;
     try {
       setActionError(null);
       setSubmitting(true);
@@ -69,27 +76,38 @@ export function CommentsSection({ episodeId }: { episodeId: Uuid }) {
         </Alert>
       )}
 
-      <form
-        className="mb-6 space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit(body, null);
-        }}
-      >
-        <label htmlFor="comment-body" className="text-sm font-medium">
-          Add a comment
-        </label>
-        <Textarea
-          id="comment-body"
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          placeholder="Share a thought about this episode…"
-          maxLength={4000}
-        />
-        <Button type="submit" disabled={submitting || body.trim().length === 0}>
-          Post comment
-        </Button>
-      </form>
+      {signedIn === false && (
+        <p className="mb-6 text-sm text-muted">
+          <SignInLink className="font-medium text-primary hover:underline" /> to
+          post a comment or reply.
+        </p>
+      )}
+      {signedIn && (
+        <form
+          className="mb-6 space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit(body, null);
+          }}
+        >
+          <label htmlFor="comment-body" className="text-sm font-medium">
+            Add a comment
+          </label>
+          <Textarea
+            id="comment-body"
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            placeholder="Share a thought about this episode…"
+            maxLength={4000}
+          />
+          <Button
+            type="submit"
+            disabled={submitting || body.trim().length === 0}
+          >
+            Post comment
+          </Button>
+        </form>
+      )}
 
       {isLoading ? (
         <p className="text-sm text-muted">Loading comments…</p>
@@ -102,6 +120,7 @@ export function CommentsSection({ episodeId }: { episodeId: Uuid }) {
               key={comment.id}
               comment={comment}
               replies={repliesFor(comment.id)}
+              canReply={Boolean(signedIn)}
               replyOpen={replyTo === comment.id}
               replyBody={replyBody}
               submitting={submitting}
@@ -122,6 +141,7 @@ export function CommentsSection({ episodeId }: { episodeId: Uuid }) {
 function CommentItem({
   comment,
   replies,
+  canReply,
   replyOpen,
   replyBody,
   submitting,
@@ -131,6 +151,7 @@ function CommentItem({
 }: {
   comment: EpisodeComment;
   replies: EpisodeComment[];
+  canReply: boolean;
   replyOpen: boolean;
   replyBody: string;
   submitting: boolean;
@@ -141,13 +162,7 @@ function CommentItem({
   return (
     <li className="rounded-xl border border-line bg-surface p-4">
       <div className="flex flex-wrap items-baseline gap-2">
-        <Link
-          to="/profiles/$memberId"
-          params={{ memberId: comment.author.id }}
-          className="text-sm font-semibold text-primary hover:underline"
-        >
-          {comment.author.displayName}
-        </Link>
+        <CommentAuthor author={comment.author} linkToProfile={canReply} />
         <time className="text-xs text-muted">
           {new Date(comment.createdAt).toLocaleString()}
         </time>
@@ -155,13 +170,15 @@ function CommentItem({
       <p className="mt-2 text-sm break-words whitespace-pre-wrap">
         {comment.body}
       </p>
-      <div className="mt-2">
-        <Button size="sm" variant="ghost" onClick={onReplyToggle}>
-          {replyOpen ? "Cancel reply" : "Reply"}
-        </Button>
-      </div>
+      {canReply && (
+        <div className="mt-2">
+          <Button size="sm" variant="ghost" onClick={onReplyToggle}>
+            {replyOpen ? "Cancel reply" : "Reply"}
+          </Button>
+        </div>
+      )}
 
-      {replyOpen && (
+      {canReply && replyOpen && (
         <form
           className="mt-3 space-y-2"
           onSubmit={(event) => {
@@ -197,13 +214,7 @@ function CommentItem({
           {replies.map((reply) => (
             <li key={reply.id}>
               <div className="flex flex-wrap items-baseline gap-2">
-                <Link
-                  to="/profiles/$memberId"
-                  params={{ memberId: reply.author.id }}
-                  className="text-sm font-semibold text-primary hover:underline"
-                >
-                  {reply.author.displayName}
-                </Link>
+                <CommentAuthor author={reply.author} linkToProfile={canReply} />
                 <time className="text-xs text-muted">
                   {new Date(reply.createdAt).toLocaleString()}
                 </time>
@@ -216,5 +227,26 @@ function CommentItem({
         </ul>
       )}
     </li>
+  );
+}
+
+function CommentAuthor({
+  author,
+  linkToProfile,
+}: {
+  author: MemberSummary;
+  linkToProfile: boolean;
+}) {
+  if (!linkToProfile) {
+    return <span className="text-sm font-semibold">{author.displayName}</span>;
+  }
+  return (
+    <Link
+      to="/profiles/$memberId"
+      params={{ memberId: author.id }}
+      className="text-sm font-semibold text-primary hover:underline"
+    >
+      {author.displayName}
+    </Link>
   );
 }

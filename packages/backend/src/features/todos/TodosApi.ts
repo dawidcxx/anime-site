@@ -8,6 +8,7 @@ import {
 import { inject, injectable } from "@needle-di/core";
 import { Hono } from "hono";
 import * as v from "valibot";
+import { requireMember } from "@/features/auth/AuthMiddleware";
 import { TodosService } from "./TodosService";
 
 @injectable()
@@ -19,7 +20,7 @@ export class TodosApi {
   build() {
     const router = new Hono();
 
-    router.get(todosContract.list.path, async (c) => {
+    router.get(todosContract.list.path, requireMember, async (c) => {
       const todos = await this.todosService.getAll();
       const response: TodoListResponse = {
         todos,

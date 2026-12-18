@@ -1,13 +1,17 @@
-import { array, boolean, InferOutput, object } from "valibot";
+import { array, boolean, InferOutput, nullable, object } from "valibot";
 import { MemberProfile } from "../domain/anime/MemberProfile";
 import { RecentWatch, WatchActivity } from "../domain/anime/WatchActivity";
 import { Uuid } from "../domain/core/Uuid";
 import { EpisodeParams } from "./catalogContract";
 
-export const MeResponse = object({
-  member: MemberProfile,
-  isUploader: boolean(),
-});
+export const signInPath = "/api/auth/login";
+
+export const MeResponse = nullable(
+  object({
+    member: MemberProfile,
+    isUploader: boolean(),
+  }),
+);
 
 export type MeResponse = InferOutput<typeof MeResponse>;
 

@@ -1,11 +1,37 @@
 import { uuidFromString } from "@anime-site/common";
 import { Link } from "@tanstack/react-router";
+import { SignInLink } from "@/components/SignInLink";
 import { Alert } from "@/components/ui/Alert";
 import { useLoading } from "@/hooks/useLoading";
 import { membersApi } from "@/lib/apis";
 import { toErrorMessage } from "@/lib/media";
 
 export function ProfilePage({ memberId }: { memberId: string }) {
+  const { data: me, error: sessionError } = useLoading("me", () =>
+    membersApi.me(),
+  );
+  return (
+    <main className="mx-auto w-full min-w-0 max-w-2xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12">
+      <Link to="/" className="text-sm text-muted hover:text-foreground">
+        ← Back to catalog
+      </Link>
+      {me && <ProfileDetails memberId={memberId} />}
+      {me === null && (
+        <p className="mt-5 text-sm text-muted">
+          <SignInLink className="font-medium text-primary hover:underline" /> to
+          view this member profile.
+        </p>
+      )}
+      {sessionError && (
+        <Alert variant="danger" className="mt-5" role="alert">
+          {toErrorMessage(sessionError, "Failed to check sign-in status")}
+        </Alert>
+      )}
+    </main>
+  );
+}
+
+function ProfileDetails({ memberId }: { memberId: string }) {
   const parsedId = tryUuid(memberId);
   const { data, error, isLoading } = useLoading(
     `profile:${memberId}`,
@@ -16,11 +42,7 @@ export function ProfilePage({ memberId }: { memberId: string }) {
   );
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-2xl px-5 pt-8 pb-12 sm:px-8 sm:pt-12">
-      <Link to="/" className="text-sm text-muted hover:text-foreground">
-        ← Back to catalog
-      </Link>
-
+    <>
       {error && (
         <Alert variant="danger" className="mt-5" role="alert">
           {toErrorMessage(error, "Failed to load profile")}
@@ -60,7 +82,7 @@ export function ProfilePage({ memberId }: { memberId: string }) {
           )}
         </div>
       )}
-    </main>
+    </>
   );
 }
 

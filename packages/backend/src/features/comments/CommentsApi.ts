@@ -1,12 +1,13 @@
 import {
-  commentsContract,
   CreateEpisodeCommentRequest,
+  commentsContract,
   EpisodeParams,
   HttpStatusCodes,
 } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
 import { Hono } from "hono";
 import * as v from "valibot";
+import { getSignedInMember } from "@/features/auth/AuthMiddleware";
 import { CommentsService } from "./CommentsService";
 
 @injectable()
@@ -29,7 +30,7 @@ export class CommentsApi {
       const request = v.parse(CreateEpisodeCommentRequest, await c.req.json());
       const created = await this.commentsService.create(
         params.episodeId,
-        c.get("member"),
+        getSignedInMember(c),
         request,
       );
       return c.json(created, HttpStatusCodes.CREATED);

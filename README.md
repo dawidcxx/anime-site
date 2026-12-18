@@ -46,7 +46,7 @@ Use the mock issuer only for local development.
 ### Deployment
 
 - On pushes to `main`, the image workflow publishes the application to `ghcr.io/$username/$repo_name:latest`.
-- The backend can gate pages (including `/design`), assets, and the API with OIDC. Any account that signs in through the configured provider can view the site. With the five settings below absent, the gate is disabled. Setting any of them requires all five:
+- The catalog, published media, and comments are public. The backend uses OIDC for posting comments, saving watch history, viewing profiles, and accessing uploader tools. Without the five settings below, local development uses a local identity. Setting any of them requires all five:
   - `OIDC_ISSUER_URL` — HTTPS issuer URL.
   - `OIDC_PUBLIC_ORIGIN` — HTTPS origin where visitors reach the app. Register its `/oauth2/callback` URL with the provider.
   - `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` — confidential OIDC client credentials.

@@ -12,6 +12,7 @@ import { catalogApi, membersApi } from "@/lib/apis";
 import { toErrorMessage } from "@/lib/media";
 
 export function EpisodePage({ episodeId }: { episodeId: string }) {
+  const { data: me } = useLoading("me", () => membersApi.me());
   const { data, error, isLoading } = useLoading(
     `episode:${episodeId.toLowerCase()}`,
     async () =>
@@ -33,7 +34,7 @@ export function EpisodePage({ episodeId }: { episodeId: string }) {
   }, [episodeId]);
 
   const recordPlaybackStart = () => {
-    if (!data || playRecordedRef.current) return;
+    if (!data || !me || playRecordedRef.current) return;
     playRecordedRef.current = true;
     membersApi
       .recordWatch({ params: { episodeId: data.episode.id } })
@@ -93,16 +94,22 @@ export function EpisodePage({ episodeId }: { episodeId: string }) {
                 skipRanges={data.skipRanges}
                 onPlaybackStart={recordPlaybackStart}
               />
-              <p className="mt-3 text-xs text-muted">
-                Your recent watches are visible to other signed-in members.
-              </p>
+              {me && (
+                <p className="mt-3 text-xs text-muted">
+                  Your recent watches are visible to other signed-in members.
+                </p>
+              )}
             </>
           ) : (
             <p className="text-sm text-muted">
               No video is available for this episode.
             </p>
           )}
-          <CommentsSection key={data.episode.id} episodeId={data.episode.id} />
+          <CommentsSection
+            key={data.episode.id}
+            episodeId={data.episode.id}
+            signedIn={me === undefined ? undefined : me !== null}
+          />
         </>
       )}
     </main>

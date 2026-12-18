@@ -8,8 +8,13 @@ import {
   type Uuid,
 } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
-import { eq } from "drizzle-orm";
+import { and, eq, exists, or, sql } from "drizzle-orm";
 import { mediaUrl } from "@/features/catalog/CatalogService";
+import { animeTable } from "@/features/catalog/model/animeTable";
+import { episodeTable } from "@/features/catalog/model/episodeTable";
+import { episodeVideoTable } from "@/features/catalog/model/episodeVideoTable";
+import { seasonTable } from "@/features/catalog/model/seasonTable";
+import { subtitleTrackTable } from "@/features/catalog/model/subtitleTrackTable";
 import { Config } from "@/shared/Config";
 import { DB, type DrizzleDb, type DrizzleTransaction } from "@/shared/Db";
 import { OnInit } from "@/shared/OnInit";
@@ -256,12 +261,49 @@ export class MediaService implements OnInit {
 
   async resolveMedia(
     mediaId: Uuid,
-    db: DrizzleDb | DrizzleTransaction = this.db,
+    {
+      db = this.db,
+      publishedOnly = false,
+    }: { db?: DrizzleDb | DrizzleTransaction; publishedOnly?: boolean } = {},
   ): Promise<ResolvedMedia> {
+    const published = publishedOnly
+      ? or(
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(animeTable)
+              .where(eq(animeTable.bannerMediaId, mediaId)),
+          ),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(seasonTable)
+              .where(eq(seasonTable.coverMediaId, mediaId)),
+          ),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(episodeTable)
+              .where(eq(episodeTable.videoMediaId, mediaId)),
+          ),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(episodeVideoTable)
+              .where(eq(episodeVideoTable.mediaFileId, mediaId)),
+          ),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(subtitleTrackTable)
+              .where(eq(subtitleTrackTable.mediaId, mediaId)),
+          ),
+        )
+      : undefined;
     const [row] = await db
       .select()
       .from(mediaFileTable)
-      .where(eq(mediaFileTable.id, mediaId))
+      .where(and(eq(mediaFileTable.id, mediaId), published))
       .limit(1);
     if (!row) throw new MediaNotFoundError({ id: mediaId });
     return {

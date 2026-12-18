@@ -1,14 +1,15 @@
+import { isPagePath, signInPath } from "@anime-site/common";
 import type { Context, Hono } from "hono";
 import { deleteCookie, getSignedCookie, setSignedCookie } from "hono/cookie";
 import { Logger } from "@/lib/Logger";
 import type { OidcConfig } from "@/shared/OidcConfig";
 import { AuthMiddleware } from "./AuthMiddleware";
-import { authCookieOptions, AuthSession } from "./AuthSession";
+import { AuthSession, authCookieOptions } from "./AuthSession";
 import type { MemberResolver } from "./OidcIdentity";
 import {
   type LoginTransaction,
-  oidcCallbackPath,
   OidcService,
+  oidcCallbackPath,
 } from "./OidcService";
 
 const loginCookie = "__Host-anime-oidc-login";
@@ -23,13 +24,29 @@ class AuthApi {
   ) {}
 
   startLogin = async (c: Context) => {
-    const requestUrl = new URL(c.req.url);
-    const returnUrl = new URL(this.config.origin);
-    returnUrl.pathname = requestUrl.pathname;
-    returnUrl.search = requestUrl.search;
-    const { login, authorizationUrl } = await this.oidc.beginLogin(
+    c.header("Cache-Control", "private, no-store");
+    if (c.req.method !== "GET") return c.body(null, 405, { Allow: "GET" });
+    const fetchMode = c.req.header("sec-fetch-mode");
+    if (fetchMode && fetchMode !== "navigate") {
+      return c.text("Open the sign-in link in your browser", 400);
+    }
+
+    const returnTo = c.req.query("returnTo");
+    const origin = this.config.origin;
+    const returnUrl =
+      returnTo?.startsWith("/") && returnTo.length <= 1024
+        ? URL.parse(returnTo, origin)
+        : null;
+    const returnHref =
+      returnUrl?.origin === origin &&
+      returnUrl.pathname !== oidcCallbackPath &&
+      isPagePath(returnUrl.pathname) &&
       // Keep the signed transaction below the browser's cookie size limit.
-      returnUrl.href.length <= 1024 ? returnUrl.href : this.config.origin,
+      returnUrl.href.length <= 1024
+        ? returnUrl.href
+        : `${origin}/`;
+    const { login, authorizationUrl } = await this.oidc.beginLogin(
+      returnHref,
       Date.now() + loginMaxAge * 1000,
     );
     await setSignedCookie(
@@ -44,6 +61,8 @@ class AuthApi {
 
   completeLogin = async (c: Context) => {
     c.header("Cache-Control", "private, no-store");
+    // HEAD can match GET routes, but must not consume a login transaction.
+    if (c.req.method !== "GET") return c.body(null, 405, { Allow: "GET" });
     const signedLogin = await getSignedCookie(
       c,
       this.config.sessionSecret,
@@ -86,14 +105,10 @@ export function mountAuth(
   const authMiddleware = new AuthMiddleware(
     config.origin,
     session,
-    authApi.startLogin,
     resolveMember,
   );
 
-  app.get(oidcCallbackPath, async (c, next) => {
-    // HEAD can match GET routes, but must not consume a login transaction.
-    if (c.req.method === "GET") return authApi.completeLogin(c);
-    await next();
-  });
-  app.use("*", authMiddleware.requireSession);
+  app.get(signInPath, authApi.startLogin);
+  app.get(oidcCallbackPath, authApi.completeLogin);
+  app.use("*", authMiddleware.loadSession);
 }

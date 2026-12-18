@@ -5,7 +5,7 @@ import "hono";
 declare module "hono" {
   interface ContextVariableMap {
     requestId: string;
-    member: MemberProfile;
-    oidcIdentity: OidcIdentity;
+    member: MemberProfile | undefined;
+    oidcIdentity: OidcIdentity | undefined;
   }
 }

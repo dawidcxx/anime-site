@@ -2,6 +2,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { useLoading } from "@/hooks/useLoading";
 import { membersApi } from "@/lib/apis";
 import { QuickFind } from "./QuickFind";
+import { SignInLink } from "./SignInLink";
 
 const activeLink = { className: "library-nav-active" };
 
@@ -19,9 +20,6 @@ export function LibraryLayout() {
           <span>
             <span className="block font-semibold tracking-tight">
               Anime Library
-            </span>
-            <span className="hidden text-xs text-muted lg:block">
-              Private library
             </span>
           </span>
         </Link>
@@ -95,6 +93,9 @@ export function LibraryLayout() {
                 </span>
               </span>
             </Link>
+          )}
+          {me === null && (
+            <SignInLink className="library-nav-link lg:mt-auto" />
           )}
         </nav>
       </header>
