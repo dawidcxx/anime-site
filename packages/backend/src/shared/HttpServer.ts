@@ -74,10 +74,14 @@ export class HttpServer implements OnDeinit, OnInit {
     app.use("*", secureHeaders());
     const oidc = readOidcConfig(process.env);
     const systemApiTokens = this.config.systemApiTokens;
+    const systemAdminApiToken = this.config.systemAdminApiToken;
     const systemMember = systemApiTokens.length
       ? await this.membersService.ensureSystemMember()
       : undefined;
-    app.use("/api/*", systemTokenAuth(systemApiTokens, systemMember));
+    app.use(
+      "/api/*",
+      systemTokenAuth(systemApiTokens, systemMember, systemAdminApiToken),
+    );
     if (oidc) {
       mountAuth(app, oidc, (identity) =>
         this.membersService.resolveMember(identity),

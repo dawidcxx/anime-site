@@ -45,9 +45,13 @@ async function verifySystemAccess(system: MemberProfile) {
   const second = "b".repeat(32);
   const config = new Config({
     systemApiTokens: [first, second],
+    systemAdminApiToken: second,
     uploaderOidcSubject: "system",
   });
-  app.use("/api/*", systemTokenAuth(config.systemApiTokens, system));
+  app.use(
+    "/api/*",
+    systemTokenAuth(config.systemApiTokens, system, config.systemAdminApiToken),
+  );
   mountAuth(
     app,
     {
@@ -82,6 +86,14 @@ async function verifySystemAccess(system: MemberProfile) {
   expect(
     (await app.request("/api/admin", { headers, method: "POST" })).status,
   ).toBe(403);
+  expect(
+    (
+      await app.request("/api/admin", {
+        method: "POST",
+        headers: { authorization: `Bearer ${second}` },
+      })
+    ).status,
+  ).toBe(200);
   expect((await app.request("/page", { headers })).status).toBe(401);
   expect(
     (await app.request("/api/member", {

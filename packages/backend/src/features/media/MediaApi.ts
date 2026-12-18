@@ -78,11 +78,7 @@ export class MediaApi {
     });
 
     const mediaHandler = (c: Context) =>
-      serveMedia(
-        c,
-        this.mediaService,
-        !isUploader(c.get("oidcIdentity"), this.config),
-      );
+      serveMedia(c, this.mediaService, !isUploader(c, this.config));
     router.get("/media/:mediaId", mediaHandler);
     router.on("HEAD", "/media/:mediaId", mediaHandler);
     return router;

@@ -32,7 +32,7 @@ export class MembersApi {
       return c.json(
         {
           member,
-          isUploader: isUploader(c.get("oidcIdentity"), this.config),
+          isUploader: isUploader(c, this.config),
         },
         HttpStatusCodes.OK,
       );

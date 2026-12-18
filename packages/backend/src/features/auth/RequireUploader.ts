@@ -1,19 +1,16 @@
 import { HttpStatusCodes } from "@anime-site/common";
-import type { MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import type { Config } from "@/shared/Config";
-import type { OidcIdentity } from "./OidcIdentity";
 
-export function isUploader(
-  identity: OidcIdentity | undefined,
-  config: Config,
-): boolean {
+export function isUploader(c: Context, config: Config): boolean {
+  if (c.get("systemUploader")) return true;
   const uploader = config.uploaderOidcSubject;
-  return Boolean(uploader && identity?.subject === uploader);
+  return Boolean(uploader && c.get("oidcIdentity")?.subject === uploader);
 }
 
 export function requireUploader(config: Config): MiddlewareHandler {
   return async (c, next) => {
-    if (!isUploader(c.get("oidcIdentity"), config)) {
+    if (!isUploader(c, config)) {
       return c.json(
         {
           code: "UploaderRequired",

@@ -116,6 +116,16 @@ export class Config {
     return tokens;
   }
 
+  public get systemAdminApiToken(): string | undefined {
+    const token =
+      this.overridesMap.systemAdminApiToken ??
+      process.env.SYSTEM_ADMIN_API_TOKEN?.trim();
+    if (token && !this.systemApiTokens.includes(token)) {
+      throw new Error("SYSTEM_ADMIN_API_TOKEN must also be in SYSTEM_API_TOKENS");
+    }
+    return token || undefined;
+  }
+
   public get maxVideoUploadBytes(): number {
     if (!isNil(this.overridesMap.maxVideoUploadBytes)) {
       return this.overridesMap.maxVideoUploadBytes;

@@ -6,8 +6,10 @@ import { signInRequired } from "./AuthMiddleware";
 export function systemTokenAuth(
   tokens: readonly string[],
   member?: MemberProfile,
+  adminToken?: string,
 ): MiddlewareHandler {
   const hashes = tokens.map(hashToken);
+  const adminHash = adminToken ? hashToken(adminToken) : undefined;
 
   return async (c, next) => {
     const authorization = c.req.header("authorization");
@@ -22,8 +24,10 @@ export function systemTokenAuth(
       return signInRequired(c);
     }
 
-    // A System token sets the member only; uploader checks require an OIDC identity.
     c.set("member", member);
+    if (adminHash && timingSafeEqual(adminHash, hash)) {
+      c.set("systemUploader", true);
+    }
     await next();
   };
 }

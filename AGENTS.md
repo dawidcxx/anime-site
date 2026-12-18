@@ -12,6 +12,24 @@ Running `bun run dev` concurrently starts:
 
 The Vite dev server proxies `/api` → `http://localhost:8080`.
 
+## Live API
+
+Use the API for live admin work. `ANIME_SITE_API_TOKEN` is a private bearer
+credential; never print it or include it in a commit. Find routes and payloads
+in `packages/common/src/api/`.
+
+```sh
+anime_api() {
+  : "${ANIME_SITE_API_TOKEN:?API token is not set}"
+  printf 'Authorization: Bearer %s\n' "$ANIME_SITE_API_TOKEN" |
+    curl --fail-with-body --silent --show-error --header @- "$@"
+}
+anime_api https://anime.snailcats.party/api/me
+anime_api https://anime.snailcats.party/api/admin/encode-jobs
+# When asked to cancel a specific encode, use its ID from the jobs list:
+anime_api -X DELETE "https://anime.snailcats.party/api/admin/encode-jobs/$ENCODE_JOB_ID"
+```
+
 ## Adding a feature
 
 If a brand new feature is requested, start by modeling the domain first (see `docs/domain-modeling-playbook.md`), then follow `docs/backend-feature-playbook.md` for wiring it into the backend.

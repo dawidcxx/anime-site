@@ -7,5 +7,6 @@ declare module "hono" {
     requestId: string;
     member: MemberProfile | undefined;
     oidcIdentity: OidcIdentity | undefined;
+    systemUploader: boolean | undefined;
   }
 }
