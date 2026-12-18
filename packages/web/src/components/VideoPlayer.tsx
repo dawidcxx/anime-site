@@ -3,10 +3,10 @@ import {
   skipRangeLabel,
   type SubtitleTrack,
 } from "@anime-site/common";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
-import { Checkbox } from "@/components/ui/Inputs";
+import { Select } from "@/components/ui/Select";
 
 const AUTO_SKIP_KEY = "anime-site:auto-skip-opening-ending";
 
@@ -14,6 +14,8 @@ type VideoPlayerProps = {
   videoUrl: string;
   subtitles: SubtitleTrack[];
   skipRanges: SkipRange[];
+  audioControl?: ReactNode;
+  audioNotice?: string;
   onPlaybackStart?: () => void;
   onDuration?: (durationSeconds: number) => void;
 };
@@ -22,6 +24,8 @@ export function VideoPlayer({
   videoUrl,
   subtitles,
   skipRanges,
+  audioControl,
+  audioNotice,
   onPlaybackStart,
   onDuration,
 }: VideoPlayerProps) {
@@ -30,6 +34,13 @@ export function VideoPlayer({
   const [autoSkip, setAutoSkip] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [videoFailed, setVideoFailed] = useState(false);
+  const hasSettings =
+    Boolean(audioControl) || subtitles.length > 0 || skipRanges.length > 0;
+
+  useEffect(() => {
+    setCurrentTime(0);
+    setVideoFailed(false);
+  }, [videoUrl]);
 
   useEffect(() => {
     try {
@@ -83,13 +94,14 @@ export function VideoPlayer({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="rounded-xl border border-line bg-surface">
       <video
+        key={videoUrl}
         ref={videoRef}
         controls
         playsInline
         preload="metadata"
-        className="aspect-video w-full rounded-xl border border-line bg-black"
+        className={`block aspect-video w-full bg-black ${hasSettings || videoFailed ? "rounded-t-xl" : "rounded-xl"}`}
         src={videoUrl}
         onPlaying={onPlaybackStart}
         onError={() => setVideoFailed(true)}
@@ -116,44 +128,79 @@ export function VideoPlayer({
       </video>
 
       {videoFailed && (
-        <Alert variant="danger" role="alert">
+        <Alert variant="danger" role="alert" className="m-3">
           The video couldn’t play. Refresh the page to retry.
         </Alert>
       )}
 
-      {(subtitles.length > 0 || skipRanges.length > 0) && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-line bg-surface px-4 py-3">
-          {subtitles.length > 0 && (
-            <label className="flex items-center gap-2 text-sm">
-              <span className="font-medium">Subtitles</span>
-              <select
-                aria-label="Subtitle language"
-                value={selectedTrackId}
-                onChange={(event) => setSelectedTrackId(event.target.value)}
-                className="min-h-9 rounded-md border border-control bg-background px-2 py-1 text-sm text-foreground"
-              >
-                <option value="off">Off</option>
-                {subtitles.map((track) => (
-                  <option key={track.id} value={track.id}>
-                    {track.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-
-          {skipRanges.length > 0 && (
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={autoSkip} onChange={toggleAutoSkip} />
-              Auto-skip opening and ending
-            </label>
-          )}
-
+      {hasSettings && (
+        <div className="space-y-3 border-t border-line p-3 sm:p-4">
           {activeRange && !autoSkip && (
-            <Button size="sm" onClick={skipActiveRange}>
-              Skip {skipRangeLabel(activeRange.kind).toLowerCase()} (
-              {Math.max(0, Math.ceil(activeRange.endSeconds - currentTime))}s)
-            </Button>
+            <div className="flex justify-end border-b border-line pb-3">
+              <Button size="sm" onClick={skipActiveRange}>
+                Skip {skipRangeLabel(activeRange.kind).toLowerCase()}
+                <span className="font-mono font-normal">
+                  {Math.ceil(activeRange.endSeconds - currentTime)}s
+                </span>
+              </Button>
+            </div>
+          )}
+          <div
+            role="group"
+            aria-label="Playback settings"
+            className="flex flex-wrap items-end gap-3 sm:gap-4"
+          >
+            {audioControl && (
+              <div className="min-w-0 flex-[1_1_9rem]">{audioControl}</div>
+            )}
+            {subtitles.length > 0 && (
+              <label className="grid min-w-0 flex-[1_1_9rem] gap-1.5">
+                <span className="text-xs font-medium text-muted">Subtitles</span>
+                <Select
+                  value={selectedTrackId}
+                  onChange={(event) => setSelectedTrackId(event.target.value)}
+                >
+                  <option value="off">Off</option>
+                  {subtitles.map((track) => (
+                    <option key={track.id} value={track.id}>
+                      {track.label}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            )}
+            {skipRanges.length > 0 && (
+              <div className="grid flex-[1_1_12rem] gap-1.5">
+                <span className="text-xs font-medium text-muted">Auto-skip</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoSkip}
+                  aria-label="Auto-skip opening and ending"
+                  onClick={toggleAutoSkip}
+                  className="flex min-h-10 cursor-pointer items-center justify-between gap-3 rounded-md border border-control bg-background px-3 text-left text-sm hover:border-primary"
+                >
+                  Opening &amp; ending
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
+                      autoSkip
+                        ? "justify-end border-primary bg-primary"
+                        : "border-control bg-raised"
+                    }`}
+                  >
+                    <span
+                      className={`size-3.5 rounded-full ${autoSkip ? "bg-on-primary" : "bg-muted"}`}
+                    />
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+          {audioNotice && (
+            <p role="status" className="text-xs text-muted">
+              {audioNotice}
+            </p>
           )}
         </div>
       )}

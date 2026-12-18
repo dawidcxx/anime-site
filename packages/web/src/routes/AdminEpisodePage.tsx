@@ -104,14 +104,16 @@ export function AdminEpisodePage({ episodeId }: { episodeId: string }) {
             </div>
             {video ? (
               <>
-                <EpisodeVideoSelect
-                  selected={video}
-                  videos={data.videos}
-                  onChange={(video) => {
-                    setDurationSeconds(undefined);
-                    setSelectedId(video.id);
-                  }}
-                />
+                {data.videos.length > 1 && (
+                  <EpisodeVideoSelect
+                    selected={video}
+                    videos={data.videos}
+                    onChange={(video) => {
+                      setDurationSeconds(undefined);
+                      setSelectedId(video.id);
+                    }}
+                  />
+                )}
                 <VideoPlayer
                   key={video.id}
                   videoUrl={video.url}

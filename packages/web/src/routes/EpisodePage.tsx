@@ -115,44 +115,38 @@ export function EpisodePage({ episodeId }: { episodeId: string }) {
                 Episode {data.episode.episodeNumber}
               </Badge>
             )}
-            {video && (
-              <Badge>{animeLanguageLabels[video.audioLanguage]} audio</Badge>
-            )}
           </div>
           {video ? (
-            <>
-              <EpisodeVideoSelect
-                videos={data.videos}
-                selected={video}
-                onChange={selectVideo}
-              />
-              {preferredLanguage &&
-                video.audioLanguage !== preferredLanguage && (
-                  <p className="mb-3 text-sm text-muted">
-                    {animeLanguageLabels[preferredLanguage]} audio isn’t
-                    available for this episode. Using{" "}
-                    {animeLanguageLabels[video.audioLanguage]} audio.
-                  </p>
-                )}
-              <VideoPlayer
-                key={video.id}
-                videoUrl={video.url}
-                subtitles={data.subtitles}
-                skipRanges={data.skipRanges}
-                onPlaybackStart={recordPlaybackStart}
-              />
-              {me && (
-                <p className="mt-3 text-xs text-muted">
-                  Your recent watches are visible to other signed-in members.
-                </p>
-              )}
-            </>
+            <VideoPlayer
+              key={`player:${data.episode.id}`}
+              videoUrl={video.url}
+              subtitles={data.subtitles}
+              skipRanges={data.skipRanges}
+              audioControl={
+                <EpisodeVideoSelect
+                  videos={data.videos}
+                  selected={video}
+                  onChange={selectVideo}
+                />
+              }
+              audioNotice={
+                preferredLanguage && video.audioLanguage !== preferredLanguage
+                  ? `${animeLanguageLabels[preferredLanguage]} audio isn’t available for this episode.`
+                  : undefined
+              }
+              onPlaybackStart={recordPlaybackStart}
+            />
           ) : (
             <p className="text-sm text-muted">
               No video is available for this episode.
             </p>
           )}
           <EpisodeNavigation episode={data.episode} />
+          {video && me && (
+            <p className="mt-3 text-xs text-muted">
+              Your recent watches are visible to other signed-in members.
+            </p>
+          )}
           <CommentsSection
             key={data.episode.id}
             episodeId={data.episode.id}
