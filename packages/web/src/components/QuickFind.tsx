@@ -28,13 +28,13 @@ export function QuickFind() {
   const results = current && "results" in current ? current.results : [];
   const message =
     query.length < 2
-      ? "Enter at least two characters to find a season."
+      ? "Search by anime title, romaji title, or season."
       : !current
         ? "Searching the catalog…"
         : "error" in current
           ? "Search couldn’t load. Try changing your search."
           : results.length === 0
-            ? "No seasons found. Try a different title."
+            ? "No seasons found. Try another title or its romaji name."
             : `${results.length} ${results.length === 1 ? "season" : "seasons"} found`;
 
   const openSearch = useCallback(() => {
@@ -179,7 +179,9 @@ export function QuickFind() {
           </div>
           <label className="mt-4 flex min-h-12 items-center gap-3 rounded-xl border border-control bg-background px-3 text-primary focus-within:border-primary">
             <SearchIcon />
-            <span className="sr-only">Search anime or seasons</span>
+            <span className="sr-only">
+              Search anime, romaji titles, or seasons
+            </span>
             <input
               ref={input}
               type="search"

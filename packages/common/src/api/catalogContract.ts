@@ -16,7 +16,7 @@ import {
   string,
   trim,
 } from "valibot";
-import { Anime, AnimeLanguage } from "../domain/anime/Anime";
+import { AdminAnime, Anime, AnimeLanguage } from "../domain/anime/Anime";
 import { Episode } from "../domain/anime/Episode";
 import {
   EncodeVideoJob,
@@ -38,6 +38,13 @@ export const CatalogAnime = object({
 });
 
 export type CatalogAnime = InferOutput<typeof CatalogAnime>;
+
+export const AdminCatalogAnime = object({
+  ...CatalogAnime.entries,
+  romajiTitle: AdminAnime.entries.romajiTitle,
+});
+
+export type AdminCatalogAnime = InferOutput<typeof AdminCatalogAnime>;
 
 export const CatalogResponse = object({
   anime: array(CatalogAnime),
@@ -94,6 +101,7 @@ export const AnimeParams = object({
 
 export const UpdateAnimeRequest = object({
   title: optional(NonEmptyString),
+  romajiTitle: optional(nullable(string())),
   description: Anime.entries.description,
   language: optional(AnimeLanguage),
   bannerMediaId: optional(nullable(Uuid)),
@@ -258,12 +266,18 @@ export const catalogContract = {
     request: CreateAnimeRequest,
     response: Anime,
   },
+  getAdminAnime: {
+    method: "GET",
+    path: "/admin/anime/:animeId",
+    params: AnimeParams,
+    response: AdminCatalogAnime,
+  },
   updateAnime: {
     method: "PATCH",
     path: "/anime/:animeId",
     params: AnimeParams,
     request: UpdateAnimeRequest,
-    response: Anime,
+    response: AdminAnime,
   },
   createSeason: {
     method: "POST",

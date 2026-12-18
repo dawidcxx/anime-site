@@ -70,6 +70,12 @@ export class CatalogApi {
       return c.json(created, HttpStatusCodes.CREATED);
     });
 
+    router.get(catalogContract.getAdminAnime.path, uploaderOnly, async (c) => {
+      const { animeId } = v.parse(AnimeParams, c.req.param());
+      const anime = await this.catalogService.getAdminAnime(animeId);
+      return c.json(anime, HttpStatusCodes.OK);
+    });
+
     router.patch(catalogContract.updateAnime.path, uploaderOnly, async (c) => {
       const { animeId } = v.parse(AnimeParams, c.req.param());
       const request = v.parse(UpdateAnimeRequest, await c.req.json());

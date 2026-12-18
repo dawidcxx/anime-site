@@ -1,3 +1,4 @@
+import { uuidFromString } from "@anime-site/common";
 import { Link } from "@tanstack/react-router";
 import { EditAnimeForm } from "@/components/EditAnimeForm";
 import { Alert } from "@/components/ui/Alert";
@@ -7,10 +8,14 @@ import { catalogApi } from "@/lib/apis";
 import { toErrorMessage } from "@/lib/media";
 
 export function AdminAnimePage({ animeId }: { animeId: string }) {
-  const { data, error, isLoading } = useLoading("catalog", () =>
-    catalogApi.list(),
+  const {
+    data: anime,
+    error,
+    isLoading,
+    mutate,
+  } = useLoading(`admin:anime:${animeId.toLowerCase()}`, () =>
+    catalogApi.getAdminAnime({ params: { animeId: uuidFromString(animeId) } }),
   );
-  const anime = data?.anime.find((entry) => entry.id === animeId.toLowerCase());
 
   return (
     <main className="mx-auto w-full max-w-4xl px-5 pt-8 pb-12 sm:px-8">
@@ -23,15 +28,20 @@ export function AdminAnimePage({ animeId }: { animeId: string }) {
         </Alert>
       )}
       {isLoading && <p className="mt-4 text-sm text-muted">Loading anime…</p>}
-      {data && !error && !anime && (
-        <Alert className="mt-4">Anime not found.</Alert>
-      )}
       {anime && (
         <>
           <h1 className="mt-3 text-3xl font-semibold wrap-anywhere">
             {anime.title}
           </h1>
-          <EditAnimeForm key={anime.id} anime={anime} />
+          <EditAnimeForm
+            key={anime.id}
+            anime={anime}
+            onSaved={(updated) =>
+              mutate((current) => current && { ...current, ...updated }, {
+                revalidate: false,
+              })
+            }
+          />
           <section className="mt-8 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-xl font-semibold">Seasons</h2>

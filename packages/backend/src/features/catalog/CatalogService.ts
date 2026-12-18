@@ -1,5 +1,7 @@
 import {
   type AddEpisodeVideoRequest,
+  type AdminAnime,
+  type AdminCatalogAnime,
   type AdminEpisodeVideo,
   Anime,
   type CatalogAnime,
@@ -83,6 +85,22 @@ export class CatalogService {
     }));
   }
 
+  async getAdminAnime(animeId: Uuid): Promise<AdminCatalogAnime> {
+    const [anime] = await this.db
+      .select()
+      .from(animeTable)
+      .where(eq(animeTable.id, animeId));
+    if (!anime) throw new AnimeNotFoundError({ id: animeId });
+
+    const seasons = await this.db
+      .select()
+      .from(seasonTable)
+      .where(eq(seasonTable.animeId, animeId))
+      .orderBy(asc(seasonTable.seasonNumber));
+
+    return { ...mapAdminAnime(anime), seasons: seasons.map(mapSeason) };
+  }
+
   async searchSeasons(q: string): Promise<SeasonSearchResult[]> {
     const query = q.replace(/\s+/g, " ");
     if (!/[\p{L}\p{N}]/u.test(query) || query.includes("\0")) return [];
@@ -108,7 +126,7 @@ export class CatalogService {
         .where(sql`${exact} OR ${text} %> ${query}`)
         .orderBy(
           desc(
-            sql`lower(${query}) IN (lower(${animeTable.title}), coalesce(lower(${seasonTable.displayTitle}), ''))`,
+            sql`lower(${query}) IN (lower(${animeTable.title}), coalesce(lower(${animeTable.romajiTitle}), ''), coalesce(lower(${seasonTable.displayTitle}), ''))`,
           ),
           desc(exact),
           desc(sql`word_similarity(${query}, ${text})`),
@@ -204,7 +222,10 @@ export class CatalogService {
     return mapAnime(inserted);
   }
 
-  async updateAnime(animeId: Uuid, input: UpdateAnimeRequest): Promise<Anime> {
+  async updateAnime(
+    animeId: Uuid,
+    input: UpdateAnimeRequest,
+  ): Promise<AdminAnime> {
     if (input.bannerMediaId) {
       await this.requireMediaKind(input.bannerMediaId, "cover");
     }
@@ -213,6 +234,10 @@ export class CatalogService {
       .update(animeTable)
       .set({
         title: input.title?.trim(),
+        romajiTitle:
+          input.romajiTitle === undefined
+            ? undefined
+            : input.romajiTitle?.trim() || null,
         description: input.description?.trim() || null,
         language: input.language,
         bannerMediaId: input.bannerMediaId,
@@ -220,7 +245,7 @@ export class CatalogService {
       .where(eq(animeTable.id, animeId))
       .returning();
     if (!updated) throw new AnimeNotFoundError({ id: animeId });
-    return mapAnime(updated);
+    return mapAdminAnime(updated);
   }
 
   async createSeason(input: CreateSeasonRequest): Promise<Season> {
@@ -687,6 +712,10 @@ export function mapAnime(row: DbAnime): Anime {
     bannerImageUrl: row.bannerMediaId ? mediaUrl(row.bannerMediaId) : null,
     createdAt: row.createdAt,
   };
+}
+
+function mapAdminAnime(row: DbAnime): AdminAnime {
+  return { ...mapAnime(row), romajiTitle: row.romajiTitle };
 }
 
 function mapSeason(row: DbSeason): Season {

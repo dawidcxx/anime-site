@@ -157,14 +157,14 @@ test("only the uploader can edit series details and episode properties", async (
     ).toMatchObject({ description: null });
 
     const saved = await update("uploader", {
-      title: " Updated series ",
+      title: " The Apothecary Diaries ",
       description: "  A new description  ",
       language: "eng",
       bannerMediaId: bannerId,
     });
     expect(saved.status).toBe(200);
     expect(await saved.json()).toMatchObject({
-      title: "Updated series",
+      title: "The Apothecary Diaries",
       description: "A new description",
       language: "eng",
       bannerImageUrl: bannerUrl,
@@ -175,7 +175,7 @@ test("only the uploader can edit series details and episode properties", async (
     expect(
       (await catalog.getCatalog()).find(({ id }) => id === anime.id),
     ).toMatchObject({
-      title: "Updated series",
+      title: "The Apothecary Diaries",
       description: "Edited",
       language: "eng",
       bannerImageUrl: bannerUrl,
@@ -207,6 +207,79 @@ test("only the uploader can edit series details and episode properties", async (
       description: "Test season",
       coverMediaId: bannerId,
     });
+
+    const adminUrl = `/admin/anime/${anime.id}`;
+    const uploaderHeaders = { "x-test-subject": "uploader" };
+    expect((await app.request(adminUrl)).status).toBe(403);
+    expect(
+      await (await app.request(adminUrl, { headers: uploaderHeaders })).json(),
+    ).toMatchObject({ romajiTitle: null });
+    const romajiTitle = "Kusuriya no Hitorigoto";
+    expect(
+      (await update("viewer", { description: null, romajiTitle })).status,
+    ).toBe(403);
+    const aliasUpdate = await update("uploader", {
+      description: null,
+      romajiTitle: ` ${romajiTitle} `,
+    });
+    expect(aliasUpdate.status).toBe(200);
+    expect(await aliasUpdate.json()).toMatchObject({ romajiTitle });
+    expect(
+      await (await app.request(adminUrl, { headers: uploaderHeaders })).json(),
+    ).toMatchObject({ romajiTitle, seasons: [{ id: season.id }] });
+
+    const secondSeason = await catalog.createSeason({
+      animeId: anime.id,
+      seasonNumber: 2,
+      displayTitle: null,
+      description: "Test season two",
+      coverMediaId: bannerId,
+    });
+    const searchAlias = (q: string) =>
+      app.request(`/catalog/search?${new URLSearchParams({ q })}`);
+    const aliasResults = await searchAlias("kusuriya no hitorigto");
+    const searchBody = await aliasResults.text();
+    const aliasMatches = parse(
+      catalogContract.searchSeasons.response,
+      JSON.parse(searchBody),
+    );
+    expect(aliasMatches.results[0]).toMatchObject({
+      seasonId: season.id,
+      animeTitle: "The Apothecary Diaries",
+    });
+    expect(searchBody).not.toContain(romajiTitle);
+    const numberedMatches = parse(
+      catalogContract.searchSeasons.response,
+      await (await searchAlias(`${romajiTitle} season 2`)).json(),
+    );
+    expect(numberedMatches.results[0]).toMatchObject({
+      seasonId: secondSeason.id,
+    });
+
+    await update("uploader", { description: "Other edits preserve the alias" });
+    expect(
+      await (await app.request(adminUrl, { headers: uploaderHeaders })).json(),
+    ).toMatchObject({ romajiTitle });
+    for (const publicUrl of ["/catalog", `/seasons/${season.id}`]) {
+      const body = await (await app.request(publicUrl)).text();
+      expect(body).not.toContain("romajiTitle");
+      expect(body).not.toContain(romajiTitle);
+    }
+
+    const cleared = await update("uploader", {
+      description: null,
+      romajiTitle: null,
+    });
+    expect(await cleared.json()).toMatchObject({ romajiTitle: null });
+    expect(await (await searchAlias(romajiTitle)).json()).toEqual({
+      results: [],
+    });
+    expect(
+      await (await searchAlias("The Apothecary Diaries")).json(),
+    ).toMatchObject({
+      results: [{ seasonId: season.id }, { seasonId: secondSeason.id }],
+    });
+
     const episode = await catalog.createEpisode({
       seasonId: season.id,
       episodeNumber: 1,

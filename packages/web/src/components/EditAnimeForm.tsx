@@ -1,5 +1,5 @@
 import type {
-  Anime,
+  AdminAnime,
   AnimeLanguage,
   CatalogResponse,
   EpisodeDetailResponse,
@@ -16,8 +16,15 @@ import { catalogApi } from "@/lib/apis";
 import { toErrorMessage } from "@/lib/media";
 import { uploadFile } from "@/lib/upload";
 
-export function EditAnimeForm({ anime }: { anime: Anime }) {
+export function EditAnimeForm({
+  anime,
+  onSaved,
+}: {
+  anime: AdminAnime;
+  onSaved: (updated: AdminAnime) => Promise<unknown>;
+}) {
   const [title, setTitle] = useState(anime.title);
+  const [romajiTitle, setRomajiTitle] = useState(anime.romajiTitle ?? "");
   const [description, setDescription] = useState(anime.description ?? "");
   const [language, setLanguage] = useState<AnimeLanguage>();
   const [bannerFile, setBannerFile] = useState<File | null>(null);
@@ -42,22 +49,29 @@ export function EditAnimeForm({ anime }: { anime: Anime }) {
         setStatus("Saving…");
       }
 
+      const nextRomajiTitle = romajiTitle.trim() || null;
       const updated = await catalogApi.updateAnime({
         params: { animeId: anime.id },
         body: {
           title: title.trim() === anime.title ? undefined : title.trim(),
+          romajiTitle:
+            nextRomajiTitle === anime.romajiTitle ? undefined : nextRomajiTitle,
           description: description.trim() || null,
           language: language === anime.language ? undefined : language,
           bannerMediaId: removeBanner ? null : uploadedBanner.current,
         },
       });
+      const { romajiTitle: savedRomajiTitle, ...publicAnime } = updated;
       await Promise.all([
+        onSaved(updated),
         mutate<CatalogResponse>(
           "catalog",
           (catalog) =>
             catalog && {
               anime: catalog.anime.map((entry) =>
-                entry.id === updated.id ? { ...entry, ...updated } : entry,
+                entry.id === publicAnime.id
+                  ? { ...entry, ...publicAnime }
+                  : entry,
               ),
             },
           { revalidate: false },
@@ -65,21 +79,22 @@ export function EditAnimeForm({ anime }: { anime: Anime }) {
         mutate<SeasonDetailResponse>(
           (key) => typeof key === "string" && key.startsWith("season:"),
           (detail) =>
-            detail?.anime.id === updated.id
-              ? { ...detail, anime: updated }
+            detail?.anime.id === publicAnime.id
+              ? { ...detail, anime: publicAnime }
               : detail,
           { revalidate: false },
         ),
         mutate<EpisodeDetailResponse>(
           (key) => typeof key === "string" && key.startsWith("episode:"),
           (detail) =>
-            detail?.anime.id === updated.id
-              ? { ...detail, anime: updated }
+            detail?.anime.id === publicAnime.id
+              ? { ...detail, anime: publicAnime }
               : detail,
           { revalidate: false },
         ),
       ]);
       setTitle(updated.title);
+      setRomajiTitle(savedRomajiTitle ?? "");
       setDescription(updated.description ?? "");
       setLanguage(undefined);
       setBannerFile(null);
@@ -101,14 +116,33 @@ export function EditAnimeForm({ anime }: { anime: Anime }) {
         className="space-y-4 rounded-2xl border border-line bg-surface p-5"
       >
         <legend className="px-2 text-sm font-semibold">Series details</legend>
-        <label className="grid gap-2 text-sm font-medium">
-          Anime title
-          <Input
-            required
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <label className="grid gap-2 text-sm font-medium">
+            Anime title
+            <Input
+              required
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+          </label>
+          <label className="grid gap-2 text-sm font-medium">
+            <span>
+              Romaji title{" "}
+              <span className="font-normal text-muted">(optional)</span>
+            </span>
+            <Input
+              value={romajiTitle}
+              onChange={(event) => setRomajiTitle(event.target.value)}
+              aria-describedby="romaji-title-help"
+            />
+            <span
+              id="romaji-title-help"
+              className="text-xs font-normal text-muted"
+            >
+              Helps viewers find the anime without changing its displayed title.
+            </span>
+          </label>
+        </div>
         <AnimeLanguageSelect
           value={language ?? anime.language}
           onChange={setLanguage}

@@ -24,3 +24,10 @@ export const Anime = object({
 });
 
 export type Anime = InferOutput<typeof Anime>;
+
+export const AdminAnime = object({
+  ...Anime.entries,
+  romajiTitle: nullable(pipe(string(), minLength(1))),
+});
+
+export type AdminAnime = InferOutput<typeof AdminAnime>;

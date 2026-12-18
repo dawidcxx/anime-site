@@ -9,6 +9,7 @@ import { mediaFileTable } from "@/features/media/model/mediaFileTable";
 export const animeTable = sql.pgTable("anime", {
   id: sql.uuid("id").defaultRandom().primaryKey().$type<Uuid>(),
   title: sql.text("title").notNull(),
+  romajiTitle: sql.text("romaji_title"),
   language: sql
     .text("language")
     .$type<AnimeLanguage>()
