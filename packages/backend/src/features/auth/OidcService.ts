@@ -32,7 +32,7 @@ export class OidcService {
       await this.getClient(),
       {
         redirect_uri: this.callback.href,
-        scope: "openid groups",
+        scope: "openid",
         code_challenge_method: "S256",
         code_challenge: await oidc.calculatePKCECodeChallenge(login.verifier),
         state: login.state,
@@ -60,10 +60,6 @@ export class OidcService {
     );
     const claims = tokens.claims();
     if (!claims) return undefined;
-    const groups = claims.groups;
-    if (!Array.isArray(groups) || !groups.includes(this.config.allowedGroup)) {
-      return undefined;
-    }
     if (typeof claims.sub !== "string" || claims.sub.length === 0) {
       return undefined;
     }

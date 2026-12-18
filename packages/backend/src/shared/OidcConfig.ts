@@ -4,7 +4,6 @@ export type OidcConfig = {
   clientId: string;
   clientSecret: string;
   sessionSecret: string;
-  allowedGroup: string;
 };
 
 export function readOidcConfig(env: NodeJS.ProcessEnv): OidcConfig | undefined {
@@ -14,7 +13,6 @@ export function readOidcConfig(env: NodeJS.ProcessEnv): OidcConfig | undefined {
     "OIDC_CLIENT_ID",
     "OIDC_CLIENT_SECRET",
     "OIDC_SESSION_SECRET",
-    "OIDC_ALLOWED_GROUP",
   ] as const;
   if (keys.every((key) => env[key] === undefined)) return;
 
@@ -49,6 +47,5 @@ export function readOidcConfig(env: NodeJS.ProcessEnv): OidcConfig | undefined {
     clientId: required("OIDC_CLIENT_ID"),
     clientSecret: required("OIDC_CLIENT_SECRET"),
     sessionSecret,
-    allowedGroup: required("OIDC_ALLOWED_GROUP"),
   };
 }

@@ -16,11 +16,10 @@ test("disables OIDC only when all settings are absent", () => {
   ).toThrow("OIDC_SESSION_SECRET is required");
 });
 
-test("gates the app and only starts a session for a verified group member", async () => {
+test("gates the app and starts a session for a verified account without a group", async () => {
   const issuer = new URL("https://issuer.example/");
   const origin = "https://anime.example";
   const clientId = "anime";
-  const allowedGroup = "anime-site";
   const app = new Hono();
   mountAuth(
     app,
@@ -29,7 +28,6 @@ test("gates the app and only starts a session for a verified group member", asyn
       origin,
       clientId,
       clientSecret: "client secret",
-      allowedGroup,
       sessionSecret: "dev-only-session-secret-of-at-least-32-characters",
     },
     async (identity) => ({
@@ -88,7 +86,6 @@ test("gates the app and only starts a session for a verified group member", asyn
           nonce: authorization.searchParams.get("nonce"),
           iat: now,
           exp: now + 60,
-          groups: body.get("code") === "member" ? [allowedGroup] : [],
         };
         const payload = `${encode({ alg: "RS256", kid: "test" })}.${encode(claims)}`;
         const signature = await crypto.subtle.sign(
@@ -110,17 +107,18 @@ test("gates the app and only starts a session for a verified group member", asyn
     Object.assign(issuerFetch, { preconnect: originalFetch.preconnect }),
   );
 
-  async function signIn(code: string, mismatchedState = false) {
+  async function signIn(mismatchedState = false) {
     const start = await app.request(`${origin}/design?tab=components`);
     expect(start.status).toBe(302);
     authorization = new URL(start.headers.get("location")!);
     expect(authorization.origin).toBe(issuer.origin);
+    expect(authorization.searchParams.get("scope")).toBe("openid");
     const callback = new URL("/oauth2/callback", origin);
     callback.searchParams.set(
       "state",
       mismatchedState ? "wrong" : authorization.searchParams.get("state")!,
     );
-    callback.searchParams.set("code", code);
+    callback.searchParams.set("code", "test-code");
     return app.request(callback, { headers: { cookie: firstCookie(start) } });
   }
 
@@ -142,10 +140,9 @@ test("gates the app and only starts a session for a verified group member", asyn
         })
       ).status,
     ).toBe(401);
-    expect((await signIn("member", true)).status).toBe(401);
-    expect((await signIn("non-member")).status).toBe(403);
+    expect((await signIn(true)).status).toBe(401);
 
-    const callback = await signIn("member");
+    const callback = await signIn();
     expect(callback.status).toBe(302);
     expect(callback.headers.get("location")).toBe(
       `${origin}/design?tab=components`,
