@@ -3,6 +3,7 @@ import {
   generateId,
   type UpdateAnimeRequest,
   type UpdateEpisodeRequest,
+  type UpdateEpisodeVideoRequest,
 } from "@anime-site/common";
 import { Hono } from "hono";
 import { mediaFileTable } from "@/features/media/model/mediaFileTable";
@@ -169,6 +170,88 @@ test("only the uploader can edit series details and episode properties", async (
       (await catalog.getEpisode({ episodeId: episode.id })).episode
         .audioLanguage,
     ).toBeNull();
+
+    const [defaultVideo] = (await catalog.getEpisode({ episodeId: episode.id }))
+      .videos;
+    if (!defaultVideo) throw new Error("Missing default video");
+    const secondMediaId = generateId();
+    await db.insert(mediaFileTable).values({
+      id: secondMediaId,
+      kind: "video",
+      storageKey: `${secondMediaId}.mp4`,
+      originalName: "dub.mp4",
+      contentType: "video/mp4",
+      sizeBytes: 20,
+    });
+    const secondVideo = await catalog.addEpisodeVideo(episode.id, {
+      mediaFileId: secondMediaId,
+      audioLanguage: "JPY",
+      label: null,
+    });
+    const editVideo = (
+      subject: string,
+      videoId: string,
+      body: UpdateEpisodeVideoRequest,
+    ) =>
+      app.request(`/episodes/${episode.id}/videos/${videoId}`, {
+        method: "PATCH",
+        headers: {
+          "content-type": "application/json",
+          "x-test-subject": subject,
+        },
+        body: JSON.stringify(body),
+      });
+
+    expect(
+      (await editVideo("viewer", secondVideo.id, { audioLanguage: "eng" }))
+        .status,
+    ).toBe(403);
+    const corrected = await editVideo("uploader", secondVideo.id, {
+      audioLanguage: "eng",
+      label: " English dub ",
+    });
+    expect(corrected.status).toBe(200);
+    expect(await corrected.json()).toMatchObject({
+      audioLanguage: "eng",
+      label: "English dub",
+    });
+    expect(
+      (await catalog.getEpisode({ episodeId: episode.id })).episode
+        .audioLanguage,
+    ).toBeNull();
+
+    expect(
+      (await editVideo("uploader", defaultVideo.id, { label: "720p" })).status,
+    ).toBe(200);
+    expect(
+      (await catalog.getEpisode({ episodeId: episode.id })).episode
+        .audioLanguage,
+    ).toBeNull();
+    expect(
+      (await editVideo("uploader", defaultVideo.id, { audioLanguage: "JPY" }))
+        .status,
+    ).toBe(200);
+    const detail = await catalog.getEpisode({ episodeId: episode.id });
+    expect(detail.episode.audioLanguage).toBe("JPY");
+    expect(detail.videos).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: defaultVideo.id,
+          audioLanguage: "JPY",
+          label: "720p",
+        }),
+        expect.objectContaining({
+          id: secondVideo.id,
+          audioLanguage: "eng",
+          label: "English dub",
+        }),
+      ]),
+    );
+    expect(await catalog.listEpisodeVideos()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: secondVideo.id, filename: "dub.mp4" }),
+      ]),
+    );
   } finally {
     await ctx.dispose();
   }

@@ -135,6 +135,14 @@ export const AddEpisodeVideoRequest = object({
 });
 export type AddEpisodeVideoRequest = InferOutput<typeof AddEpisodeVideoRequest>;
 
+export const UpdateEpisodeVideoRequest = object({
+  audioLanguage: optional(EpisodeVideo.entries.audioLanguage),
+  label: optional(EpisodeVideo.entries.label),
+});
+export type UpdateEpisodeVideoRequest = InferOutput<
+  typeof UpdateEpisodeVideoRequest
+>;
+
 export const RemoveEpisodeVideoRequest = object({
   confirmLastForLanguage: boolean(),
   confirmLastForEpisode: boolean(),
@@ -149,6 +157,7 @@ export const EncodeEpisodeVideoRequest = object({
 
 export const AdminEpisodeVideo = object({
   ...EpisodeVideo.entries,
+  filename: NonEmptyString,
   episodeTitle: NonEmptyString,
   animeTitle: NonEmptyString,
   seasonNumber: Season.entries.seasonNumber,
@@ -263,6 +272,13 @@ export const catalogContract = {
     path: "/episodes/:episodeId/videos",
     params: EpisodeParams,
     request: AddEpisodeVideoRequest,
+    response: EpisodeVideo,
+  },
+  updateEpisodeVideo: {
+    method: "PATCH",
+    path: "/episodes/:episodeId/videos/:videoId",
+    params: EpisodeVideoParams,
+    request: UpdateEpisodeVideoRequest,
     response: EpisodeVideo,
   },
   removeEpisodeVideo: {

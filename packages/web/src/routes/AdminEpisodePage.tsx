@@ -159,7 +159,7 @@ function EditEpisodeForm({
   onSaved: (episode: Episode) => Promise<void>;
 }) {
   const [title, setTitle] = useState(episode.title ?? "");
-  const [audioLanguage, setAudioLanguage] = useState(episode.audioLanguage);
+  const [audioLanguage, setAudioLanguage] = useState<AnimeLanguage | null>();
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -177,6 +177,7 @@ function EditEpisodeForm({
       });
       await onSaved(updated);
       setTitle(updated.title ?? "");
+      setAudioLanguage(undefined);
       setSaved(true);
     } catch (error) {
       setError(toErrorMessage(error, "Failed to save episode details"));
@@ -205,7 +206,11 @@ function EditEpisodeForm({
           {episode.videoUrl && (
             <div>
               <AudioLanguageSelect
-                value={audioLanguage}
+                value={
+                  audioLanguage === undefined
+                    ? episode.audioLanguage
+                    : audioLanguage
+                }
                 seriesLanguage={seriesLanguage}
                 onChange={setAudioLanguage}
               />

@@ -21,6 +21,7 @@ import {
   SubtitleTrack,
   type UpdateAnimeRequest,
   type UpdateEpisodeRequest,
+  type UpdateEpisodeVideoRequest,
   Uuid,
   validateSkipRanges,
 } from "@anime-site/common";
@@ -311,6 +312,7 @@ export class CatalogService {
         episode: episodeTable,
         anime: animeTable,
         seasonNumber: seasonTable.seasonNumber,
+        filename: mediaFileTable.originalName,
         sizeBytes: mediaFileTable.sizeBytes,
         job: encodeVideoJobTable,
       })
@@ -331,8 +333,9 @@ export class CatalogService {
       )
       .orderBy(desc(episodeVideoTable.createdAt), asc(episodeVideoTable.id));
     return rows.map(
-      ({ video, episode, anime, seasonNumber, sizeBytes, job }) => ({
+      ({ video, episode, anime, seasonNumber, filename, sizeBytes, job }) => ({
         ...mapEpisodeVideo(video, sizeBytes, anime.language),
+        filename,
         episodeTitle: episode.title ?? `Episode ${episode.episodeNumber}`,
         animeTitle: anime.title,
         seasonNumber,
@@ -378,6 +381,37 @@ export class CatalogService {
           .where(eq(episodeTable.id, episodeId));
       }
       return mapEpisodeVideo(inserted, media.sizeBytes, input.audioLanguage);
+    });
+  }
+
+  async updateEpisodeVideo(
+    params: EpisodeVideoParams,
+    input: UpdateEpisodeVideoRequest,
+  ): Promise<EpisodeVideo> {
+    return this.db.transaction(async (tx) => {
+      const episode = await this.lockEpisode(tx, params.episodeId);
+      const video = await this.requireEpisodeVideo(tx, params);
+      const media = await this.requireVideoMedia(tx, video.mediaFileId);
+      const audioLanguage = input.audioLanguage ?? video.audioLanguage;
+      const label =
+        input.label === undefined ? video.label : input.label?.trim() || null;
+      const [updated] = await tx
+        .update(episodeVideoTable)
+        .set({ audioLanguage, label })
+        .where(eq(episodeVideoTable.id, video.id))
+        .returning();
+      if (!updated) throw new EpisodeVideoNotFoundError();
+
+      if (
+        input.audioLanguage !== undefined &&
+        video.mediaFileId === episode.videoMediaId
+      ) {
+        await tx
+          .update(episodeTable)
+          .set({ audioLanguage: input.audioLanguage })
+          .where(eq(episodeTable.id, episode.id));
+      }
+      return mapEpisodeVideo(updated, media.sizeBytes, episode.seriesLanguage);
     });
   }
 

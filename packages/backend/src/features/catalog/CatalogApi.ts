@@ -16,6 +16,7 @@ import {
   SetSkipRangesRequest,
   UpdateAnimeRequest,
   UpdateEpisodeRequest,
+  UpdateEpisodeVideoRequest,
 } from "@anime-site/common";
 import { inject, injectable } from "@needle-di/core";
 import { Hono } from "hono";
@@ -128,6 +129,20 @@ export class CatalogApi {
           input,
         );
         return c.json(video, HttpStatusCodes.CREATED);
+      },
+    );
+
+    router.patch(
+      catalogContract.updateEpisodeVideo.path,
+      uploaderOnly,
+      async (c) => {
+        const params = v.parse(EpisodeVideoParams, c.req.param());
+        const input = v.parse(UpdateEpisodeVideoRequest, await c.req.json());
+        const video = await this.catalogService.updateEpisodeVideo(
+          params,
+          input,
+        );
+        return c.json(video, HttpStatusCodes.OK);
       },
     );
 
