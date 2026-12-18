@@ -15,7 +15,7 @@ export function EpisodeVideoSelect({
   if (videos.length < 2) {
     return (
       <div className="grid gap-1.5">
-        <span className="text-xs font-medium text-muted">Audio</span>
+        <span className="text-xs font-medium text-muted">Video</span>
         <span className="flex min-h-10 items-center text-sm font-medium">
           {animeLanguageLabels[selected.audioLanguage]}
         </span>
@@ -24,7 +24,7 @@ export function EpisodeVideoSelect({
   }
   return (
     <label className="grid min-w-0 gap-1.5">
-      <span className="text-xs font-medium text-muted">Audio</span>
+      <span className="text-xs font-medium text-muted">Video</span>
       <Select
         value={selected.id}
         onChange={(event) => {
